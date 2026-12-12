@@ -45,6 +45,7 @@ internal sealed class RichDocumentHost : Android.Widget.ScrollView
     private bool _connected;
     private bool _queued;
     private RichDocumentSnapshot? _shape;
+    private TableBorderHit _pressedTableBorder;
 
     internal RichDocumentHost(Context context, RichEditor owner, IMauiContext mauiContext) : base(context)
     {
@@ -72,6 +73,7 @@ internal sealed class RichDocumentHost : Android.Widget.ScrollView
     {
         if (!_connected) return;
         _connected = false;
+        _pressedTableBorder = TableBorderHit.None;
         _owner.ContentChanged -= OnContentChanged;
         _owner.DocumentChanged -= OnDocumentReplaced;
         _owner.SelectionChanged -= OnSelectionChanged;
@@ -223,7 +225,7 @@ internal sealed class RichDocumentHost : Android.Widget.ScrollView
                     nodes.Add(cell.Id);
                     if (!_cells.TryGetValue(cell.Id, out var frame))
                     {
-                        _cells.Add(cell.Id, frame = new RichCellFrame(Context!, _coordinator));
+                        _cells.Add(cell.Id, frame = new RichCellFrame(Context!, this));
                         var background = new RichCellDrawable(Resources?.DisplayMetrics?.Density ?? 1);
                         frame.Background = background; _cellBackgrounds.Add(cell.Id, background);
                     }
@@ -406,8 +408,57 @@ internal sealed class RichDocumentHost : Android.Widget.ScrollView
                 surface.StructuredInputOffset = new((location[0] - origin[0]) / density, (location[1] - origin[1]) / density);
             }
     }
+    public override bool DispatchTouchEvent(MotionEvent? e)
+    {
+        if (e?.ActionMasked is MotionEventActions.Down or MotionEventActions.Up or MotionEventActions.Cancel)
+            _pressedTableBorder = TableBorderHit.None;
+        return base.DispatchTouchEvent(e);
+    }
 
+    // The pointer can cross several cell frames while the original cell owns the drag.
+    public override PointerIcon? OnResolvePointerIcon(MotionEvent? e, int pointerIndex)
+    {
+        if (_pressedTableBorder != TableBorderHit.None && !_coordinator.IsReadOnly && !_coordinator.Composition.IsActive &&
+            e is not null && e.GetToolType(pointerIndex) == MotionEventToolType.Mouse &&
+            (e.ButtonState & MotionEventButtonState.Primary) != 0)
+            return BorderIcon(_pressedTableBorder);
+        return base.OnResolvePointerIcon(e, pointerIndex);
+    }
 
+    private PointerIcon? BorderIcon(TableBorderHit border) => PointerIcon.GetSystemIcon(Context!,
+        border == TableBorderHit.Column ? PointerIconType.HorizontalDoubleArrow : PointerIconType.VerticalDoubleArrow);
+
+    private sealed class RichCellFrame(Context context, RichDocumentHost host) : FrameLayout(context)
+    {
+        private TableBorderHit BorderAt(MotionEvent e, int index)
+        {
+            if (host._coordinator.IsReadOnly || host._coordinator.Composition.IsActive ||
+                e.GetToolType(index) != MotionEventToolType.Mouse) return TableBorderHit.None;
+            var tolerance = RichEditorHandler.TableBorderTolerance * Resources!.DisplayMetrics!.Density;
+            var x = e.GetX(index);
+            var y = e.GetY(index);
+            if (Math.Min(x, Width - x) <= tolerance) return TableBorderHit.Column;
+            if (Math.Min(y, Height - y) <= tolerance) return TableBorderHit.Row;
+            return TableBorderHit.None;
+        }
+
+        public override bool DispatchTouchEvent(MotionEvent? e)
+        {
+            if (e?.ActionMasked == MotionEventActions.Down && (e.ButtonState & MotionEventButtonState.Primary) != 0)
+                host._pressedTableBorder = BorderAt(e, e.ActionIndex);
+            return base.DispatchTouchEvent(e);
+        }
+
+        public override PointerIcon? OnResolvePointerIcon(MotionEvent? e, int pointerIndex)
+        {
+            if (e is not null && (e.ButtonState & MotionEventButtonState.Primary) == 0)
+            {
+                var border = BorderAt(e, pointerIndex);
+                if (border != TableBorderHit.None) return host.BorderIcon(border);
+            }
+            return base.OnResolvePointerIcon(e, pointerIndex);
+        }
+    }
 }
 
 internal sealed class RichTableScrollView(Context context, NativeEditorView coordinator) : HorizontalScrollView(context)
@@ -421,25 +472,6 @@ internal sealed class RichTableScrollView(Context context, NativeEditorView coor
 }
 
 internal sealed record RichNativeTableCell(RichNodeId Table, RichNodeId Cell, int Row, int RowSpan, int Column, int ColumnSpan);
-
-internal sealed class RichCellFrame(Context context, NativeEditorView coordinator) : FrameLayout(context)
-{
-    public override PointerIcon? OnResolvePointerIcon(MotionEvent? e, int pointerIndex)
-    {
-        if (e is not null && !coordinator.IsReadOnly && !coordinator.Composition.IsActive &&
-            e.GetToolType(pointerIndex) == MotionEventToolType.Mouse)
-        {
-            var tolerance = RichEditorHandler.TableBorderTolerance * Resources!.DisplayMetrics!.Density;
-            var x = e.GetX(pointerIndex);
-            var y = e.GetY(pointerIndex);
-            if (Math.Min(x, Width - x) <= tolerance)
-                return PointerIcon.GetSystemIcon(Context!, PointerIconType.HorizontalDoubleArrow);
-            if (Math.Min(y, Height - y) <= tolerance)
-                return PointerIcon.GetSystemIcon(Context!, PointerIconType.VerticalDoubleArrow);
-        }
-        return base.OnResolvePointerIcon(e, pointerIndex);
-    }
-}
 
 internal sealed class RichNativeTableGrid(Context context) : NativeGrid(context)
 {

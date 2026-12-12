@@ -14,7 +14,7 @@ public sealed class StructuredTableSelectionTests
     private static Microsoft.UI.Xaml.Window? _window;
 
     [Fact]
-    public Task TableBorderHoverFollowsNativeCellsAndIgnoresMergedInteriors() => WindowsTestHost.RunAsync(async () =>
+    public Task TableCursorTracksNativeBordersAndKeepsThePressedAxisUntilRelease() => WindowsTestHost.RunAsync(async () =>
     {
         RichNodeId table = default;
         var document = new RichDocument(RichDocumentSnapshot.Build(edit =>
@@ -50,6 +50,28 @@ public sealed class StructuredTableSelectionTests
             await Hover(second.Left, merged.Center.Y);
             await Hover(interior, first.Center.Y);
             await Hover(second.Left, first.Top - 10);
+
+            var columnEdge = new Microsoft.Maui.Graphics.Point(second.Left, first.Center.Y);
+            var rowEdge = new Microsoft.Maui.Graphics.Point(interior, merged.Top);
+            var text = new Microsoft.Maui.Graphics.Point(interior, first.Center.Y);
+            handler.QueueTableCursor(rowEdge);
+            handler.DragTableCursor(columnEdge, pressed: true);
+            handler.DragTableCursor(text, pressed: false);
+            await FlushPointerUpdates();
+            Assert.Equal(InputSystemCursorShape.SizeWestEast, Assert.IsType<InputSystemCursor>(source.Cursor).CursorShape);
+            handler.DragTableCursor(rowEdge, pressed: false);
+            Assert.Equal(InputSystemCursorShape.SizeWestEast, Assert.IsType<InputSystemCursor>(source.Cursor).CursorShape);
+            await Hover(rowEdge.X, rowEdge.Y, InputSystemCursorShape.SizeNorthSouth);
+
+            handler.DragTableCursor(rowEdge, pressed: true);
+            handler.DragTableCursor(columnEdge, pressed: false);
+            Assert.Equal(InputSystemCursorShape.SizeNorthSouth, Assert.IsType<InputSystemCursor>(source.Cursor).CursorShape);
+            await Hover(text.X, text.Y);
+
+            handler.DragTableCursor(text, pressed: true);
+            handler.DragTableCursor(columnEdge, pressed: false);
+            Assert.Same(original, source.Cursor);
+            await Hover(text.X, text.Y);
             Assert.Equal(selection, view.StructuredSession.Selection);
             Assert.Same(before, document.CurrentSnapshot);
             Assert.False(document.CanUndo);
@@ -59,17 +81,24 @@ public sealed class StructuredTableSelectionTests
             await Hover(second.Left, first.Center.Y);
             var resized = CellCaret(0, 1);
             await Hover(resized.Left, resized.Center.Y, InputSystemCursorShape.SizeWestEast);
+            handler.DragTableCursor(resized.Location, pressed: true);
             view.IsReadOnly = true;
+            Assert.Same(original, source.Cursor);
             await Hover(resized.Left, resized.Center.Y);
 
             async Task Hover(double x, double y, InputSystemCursorShape? expected = null)
             {
                 handler.QueueTableCursor(new(x, y));
-                var dispatched = new TaskCompletionSource();
-                Assert.True(handler.PlatformView.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, dispatched.SetResult));
-                await dispatched.Task;
+                await FlushPointerUpdates();
                 if (expected is { } shape) Assert.Equal(shape, Assert.IsType<InputSystemCursor>(source.Cursor).CursorShape);
                 else Assert.Same(original, source.Cursor);
+            }
+
+            Task FlushPointerUpdates()
+            {
+                var dispatched = new TaskCompletionSource();
+                Assert.True(handler.PlatformView.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, dispatched.SetResult));
+                return dispatched.Task;
             }
         }
         finally

@@ -9,6 +9,11 @@ public partial class RichEditorHandler
     internal const double TableBorderTolerance = 3;
 
 #if WINDOWS || IOS || MACCATALYST
+    // Null means hover. A press in text retains None as the pointer crosses dividers.
+    private TableBorderHit? _pressedTableBorder;
+
+    private TableBorderHit TableCursorAt(Point point) => _pressedTableBorder ?? HitTestTableBorder(point);
+
     internal TableBorderHit HitTestTableBorder(Point point)
     {
         if (!_adornmentsConnected || _structuredNativeMap is not { HasTableCells: true } map ||

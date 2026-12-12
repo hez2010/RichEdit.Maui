@@ -57,6 +57,7 @@ namespace RichEdit.Maui
             _adornmentView.CompositionStarting = null;
             _adornmentView.CompositionCompleted = null;
             _adornmentView.PointerObserved = null;
+            _pressedTableBorder = null;
             if (_tablePointer is not null)
             {
                 _adornmentView.RemoveInteraction(_tablePointer);
@@ -71,6 +72,18 @@ namespace RichEdit.Maui
             _adornmentView.RemoveGestureRecognizer(_pointerHover);
             _pointerHover.Dispose();
             _pointerHover = null;
+        }
+
+        internal void ObserveTablePointer(CGPoint location, UITouchPhase phase, RichTextPointerButtons buttons)
+        {
+            if (phase == UITouchPhase.Began && (buttons & RichTextPointerButtons.Primary) != 0 &&
+                _structuredNativeMap is { HasTableCells: true })
+                _pressedTableBorder = HitTestTableBorder(new(location.X, location.Y));
+            else if (phase is UITouchPhase.Ended or UITouchPhase.Cancelled && _pressedTableBorder.HasValue)
+                _pressedTableBorder = null;
+            else return;
+
+            _tablePointer?.Invalidate();
         }
 
         private partial Point TableContentPoint(Point point)
@@ -94,10 +107,11 @@ namespace RichEdit.Maui
                 UIPointerRegion defaultRegion)
             {
                 var point = request.Location;
-                var hit = handler.HitTestTableBorder(new(point.X, point.Y));
+                var hit = handler.TableCursorAt(new(point.X, point.Y));
                 if (hit == TableBorderHit.None) return null;
                 using var identifier = NSNumber.FromInt32((int)hit);
-                return UIPointerRegion.Create(new CGRect(point.X - 1, point.Y - 1, 2, 2), identifier);
+                var region = handler._pressedTableBorder.HasValue ? defaultRegion.Rect : new CGRect(point.X - 1, point.Y - 1, 2, 2);
+                return UIPointerRegion.Create(region, identifier);
             }
 
             public override UIPointerStyle? GetStyleForRegion(UIPointerInteraction interaction, UIPointerRegion region)
@@ -283,6 +297,8 @@ namespace RichEdit.Maui.Platforms.Apple
                     buttons |= RichTextPointerButtons.Secondary;
 
                 if (touch.Phase is UITouchPhase.Ended or UITouchPhase.Cancelled) buttons = RichTextPointerButtons.None;
+                if (kind == RichTextPointerDeviceKind.Mouse)
+                    ProjectionHandler?.ObserveTablePointer(location, touch.Phase, buttons);
                 handled |= PointerObserved(new(new(location.X - ContentOffset.X, location.Y - ContentOffset.Y), kind, buttons, modifiers), pressed);
             }
             return handled;

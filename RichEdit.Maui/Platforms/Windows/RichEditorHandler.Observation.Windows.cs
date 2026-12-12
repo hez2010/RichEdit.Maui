@@ -31,6 +31,10 @@ public partial class RichEditorHandler
         (Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(PlatformView) as SourceTextPeer)?.Connect();
         PlatformView.AddHandler(UIElement.PointerEnteredEvent, new PointerEventHandler(OnTablePointer), true);
         PlatformView.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnTablePointer), true);
+        PlatformView.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnTablePointer), true);
+        PlatformView.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(OnTablePointer), true);
+        PlatformView.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(OnTablePointerCanceled), true);
+        PlatformView.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(OnTablePointerCanceled), true);
         PlatformView.AddHandler(UIElement.PointerExitedEvent, new PointerEventHandler(OnObservedPointerExited), true);
         PlatformView.Unloaded += OnTableViewUnloaded;
     }
@@ -40,6 +44,10 @@ public partial class RichEditorHandler
         (Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(_adornmentView) as SourceTextPeer)?.Disconnect();
         _adornmentView.RemoveHandler(UIElement.PointerEnteredEvent, new PointerEventHandler(OnTablePointer));
         _adornmentView.RemoveHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnTablePointer));
+        _adornmentView.RemoveHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnTablePointer));
+        _adornmentView.RemoveHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(OnTablePointer));
+        _adornmentView.RemoveHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(OnTablePointerCanceled));
+        _adornmentView.RemoveHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(OnTablePointerCanceled));
         _adornmentView.RemoveHandler(UIElement.PointerExitedEvent, new PointerEventHandler(OnObservedPointerExited));
         _adornmentView.Unloaded -= OnTableViewUnloaded;
         ClearTableCursor();
@@ -54,26 +62,50 @@ public partial class RichEditorHandler
 
     private void OnObservedPointerExited(object sender, PointerRoutedEventArgs args)
     {
-        ClearTableCursor();
+        if (args.Pointer.PointerDeviceType == PointerDeviceType.Mouse && !args.Pointer.IsInContact)
+            ClearTableCursor();
         if (_adornmentsConnected) VirtualView.ObservePointerExit();
+    }
+
+    private void OnTablePointerCanceled(object sender, PointerRoutedEventArgs args)
+    {
+        if (args.Pointer.PointerDeviceType == PointerDeviceType.Mouse && _pressedTableBorder.HasValue)
+            ClearTableCursor();
     }
 
     private void OnTableViewUnloaded(object sender, RoutedEventArgs args) => ClearTableCursor();
 
     private void OnTablePointer(object sender, PointerRoutedEventArgs args)
     {
-        if (args.Pointer.PointerDeviceType != PointerDeviceType.Mouse || args.Pointer.IsInContact ||
-            _structuredNativeMap is not { HasTableCells: true })
+        if (args.Pointer.PointerDeviceType != PointerDeviceType.Mouse) return;
+        if (_structuredNativeMap is not { HasTableCells: true })
         {
             ClearTableCursor();
             return;
         }
-        var point = args.GetCurrentPoint(PlatformView).Position;
-        QueueTableCursor(new(point.X, point.Y));
+        var point = args.GetCurrentPoint(PlatformView);
+        var position = new Point(point.Position.X, point.Position.Y);
+        if (args.Pointer.IsInContact)
+        {
+            if (point.Properties.IsLeftButtonPressed)
+                DragTableCursor(position, point.Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonPressed);
+            else ClearTableCursor();
+        }
+        else QueueTableCursor(position);
+    }
+
+    internal void DragTableCursor(Point position, bool pressed)
+    {
+        _pendingTablePointer = null;
+        if (pressed) _pressedTableBorder = HitTestTableBorder(position);
+        // Native table resizing owns capture and can move the edge between events.
+        // Reassert the original direction after each native mouse update.
+        SetTableCursor(_pressedTableBorder ?? TableBorderHit.None);
     }
 
     internal void QueueTableCursor(Point position)
     {
+        _pressedTableBorder = null;
         // The pointer-over visual state sets the island's I-beam after entry.
         // Coalesce movement until WinUI finishes that visual update.
         if (_pendingTablePointer is null && !PlatformView.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, UpdateTableCursor)) return;
@@ -84,10 +116,14 @@ public partial class RichEditorHandler
     {
         if (_pendingTablePointer is not { } position) return;
         _pendingTablePointer = null;
-        var border = HitTestTableBorder(position);
+        SetTableCursor(TableCursorAt(position));
+    }
+
+    private void SetTableCursor(TableBorderHit border)
+    {
         if (border == TableBorderHit.None)
         {
-            ClearTableCursor();
+            RestoreTableCursor();
             return;
         }
 
@@ -105,7 +141,13 @@ public partial class RichEditorHandler
 
     private void ClearTableCursor()
     {
+        _pressedTableBorder = null;
         _pendingTablePointer = null;
+        RestoreTableCursor();
+    }
+
+    private void RestoreTableCursor()
+    {
         if (_tablePointerSource is null) return;
         if (_tablePointerSource.Cursor == _tableCursor) _tablePointerSource.Cursor = _previousCursor;
         _tablePointerSource = null;
