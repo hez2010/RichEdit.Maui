@@ -129,16 +129,28 @@ public sealed partial class TextSnapshot
     }
 
     /// <summary>Returns a new snapshot with the bounded range replaced. An identical replacement returns this snapshot.</summary>
-    public TextSnapshot Replace(TextSpan range, string text)
+    public TextSnapshot Replace(TextSpan range, string text) => Replace(range, text, null);
+
+    internal TextSnapshot Replace(TextSpan range, string text, List<TextChange>? changes)
     {
         ArgumentNullException.ThrowIfNull(text);
         range.Validate(Length);
         _ = checked(Length - range.Length + text.Length);
         if (range.Length == text.Length && EqualsText(range, text))
             return this;
+        var inserted = FromText(text);
+        var result = Splice(range, inserted, out var removed);
+        changes?.Add(new(range, removed is null ? Empty : new(removed), inserted));
+        return result;
+    }
+
+    internal TextSnapshot Apply(TextChange edit) => Splice(edit.OldSpan, edit.Inserted, out _);
+
+    private TextSnapshot Splice(TextSpan range, TextSnapshot inserted, out Node? removed)
+    {
         var (left, tail) = Split(_root, range.Start);
-        var (_, right) = Split(tail, range.Length);
-        return new(Join(Join(left, FromText(text)._root), right));
+        (removed, var right) = Split(tail, range.Length);
+        return new(Join(Join(left, inserted._root), right));
     }
 
     /// <summary>Shares the tree covering a bounded range.</summary>

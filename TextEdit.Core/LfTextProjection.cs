@@ -33,8 +33,9 @@ internal sealed class LfTextProjection
         var source = Source;
         var display = Display;
         var edits = ImmutableArray.CreateBuilder<TextReplacement>();
-        foreach (var edit in change.Changes)
+        for (var index = 0; index < change.Changes.Length; index++)
         {
+            var edit = change.Changes[index];
             // Include neighboring code units: inserting or deleting between CR and
             // LF can create or split a pair beyond the literal replacement range.
             var start = Math.Max(0, edit.OldSpan.Start - 1);
@@ -43,7 +44,7 @@ internal sealed class LfTextProjection
             if (end > 0 && end < source.Length && source[end - 1] == '\r' && source[end] == '\n') end++;
             var displayStart = source.ToLfOffset(start);
             var displayEnd = source.ToLfOffset(end);
-            source = source.Replace(edit.OldSpan, edit.Inserted.ToString());
+            source = index == change.Changes.Length - 1 ? change.After : source.Apply(edit);
             var newEnd = checked((int)((long)end + edit.Inserted.Length - edit.OldSpan.Length));
             var after = source.GetText(new(start, newEnd - start)).Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
             var before = display.GetText(new(displayStart, displayEnd - displayStart));

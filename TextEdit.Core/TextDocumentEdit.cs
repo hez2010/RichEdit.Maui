@@ -38,12 +38,7 @@ public sealed class TextDocumentEdit
     public void Replace(TextSpan range, string text)
     {
         VerifyOpen();
-        ArgumentNullException.ThrowIfNull(text);
-        var next = _snapshot.Replace(range, text);
-        if (ReferenceEquals(next, _snapshot))
-            return;
-        _changes.Add(new(range, _snapshot.Slice(range), TextSnapshot.FromText(text)));
-        _snapshot = next;
+        _snapshot = _snapshot.Replace(range, text, _changes);
     }
 
     /// <summary>Inserts text at an exact UTF-16 offset.</summary>
