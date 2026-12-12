@@ -30,7 +30,7 @@ public partial class NativeEditorView
             ArgumentNullException.ThrowIfNull(edit);
             ArgumentNullException.ThrowIfNull(edit.Text);
             edit.Range.Validate(source.Length, nameof(edits));
-            return edit with { Text = RichTextDocumentSnapshot.NormalizeText(edit.Text) };
+            return SourceSession is null ? edit with { Text = RichTextDocumentSnapshot.NormalizeText(edit.Text) } : edit;
         }).OrderBy(static edit => edit.Range.Start).ToArray();
         var normalized = new List<RichTextEdit>();
         var previousEnd = 0;

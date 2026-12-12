@@ -218,4 +218,17 @@ public partial class CodeEditorTests
             Assert.Equal(expected, editor.Document.Text);
             Assert.Equal(3, editor.LineCount);
         });
+
+    [Fact]
+    public Task AccessibilityValueRoundTripsExactSourceEndings() => WindowsTestHost.RunAsync(() =>
+    {
+        using var fixture = new CodeEditorFixture("a\r\nb\rc");
+        var peer = Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(fixture.Handler.PlatformView);
+        var value = (Microsoft.UI.Xaml.Automation.Provider.IValueProvider)peer.GetPattern(Microsoft.UI.Xaml.Automation.Peers.PatternInterface.Value);
+        value.SetValue(value.Value);
+        Assert.Equal("a\r\nb\rc", fixture.Editor.Document.Text);
+        Assert.False(fixture.Editor.Document.IsModified);
+        value.SetValue("a\rb\r\nc");
+        Assert.Equal("a\rb\r\nc", fixture.Editor.Document.Text);
+    });
 }
