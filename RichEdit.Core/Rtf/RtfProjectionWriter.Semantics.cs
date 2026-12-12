@@ -6,7 +6,7 @@ namespace RichEdit.Core.Rtf;
 internal sealed partial class RtfProjectionWriter
 {
     private readonly Dictionary<RichNodeId, SortedDictionary<int, List<Func<Task>>>> _anchors = [];
-    private readonly HashSet<(RichNodeId, int)> _writtenAnchors = [];
+    private readonly Dictionary<RichNodeId, Queue<int>> _anchorOffsets = [];
 
     private void CollectSemanticResources()
     {
@@ -17,18 +17,22 @@ internal sealed partial class RtfProjectionWriter
             Collect(style.Character.Apply(new()));
             Collect(style.Paragraph.Apply(new()));
         }
-        var projection = snapshot.ProjectText();
+        if (snapshot.Bookmarks.IsEmpty && snapshot.Comments.IsEmpty) return;
+        var order = snapshot.EnumerateParagraphs(snapshot.Body).Select((id, index) => (id, index))
+            .ToDictionary(item => item.id, item => item.index);
+        bool Reversed(RichTextSelection range) => range.Anchor.Paragraph == range.Active.Paragraph
+            ? range.Anchor.Offset > range.Active.Offset : order[range.Anchor.Paragraph] > order[range.Active.Paragraph];
         foreach (var bookmark in snapshot.Bookmarks.Values.OrderBy(value => value.Id.Value))
         {
             if (bookmark.Range is not { } range) continue;
-            var reverse = projection.GetOffset(range.Anchor) > projection.GetOffset(range.Active);
+            var reverse = Reversed(range);
             Add(reverse ? range.Active : range.Anchor, () => Marker("bkmkstart", bookmark.Name, range, reverse, bookmark.Id));
             Add(reverse ? range.Anchor : range.Active, () => Marker("bkmkend", bookmark.Name));
         }
         foreach (var comment in snapshot.Comments.Values.OrderBy(value => value.Id.Value))
         {
             if (comment.Range is not { } range) continue;
-            var reverse = projection.GetOffset(range.Anchor) > projection.GetOffset(range.Active);
+            var reverse = Reversed(range);
             var name = "c" + comment.Id.Value.ToString(CultureInfo.InvariantCulture);
             Add(reverse ? range.Active : range.Anchor, () => Marker("atrfstart", name, range, reverse));
             Add(reverse ? range.Anchor : range.Active, async () =>
@@ -37,6 +41,8 @@ internal sealed partial class RtfProjectionWriter
                 await Comment(comment, name);
             });
         }
+        foreach (var (paragraph, positions) in _anchors) _anchorOffsets.Add(paragraph, new(positions.Keys));
+
         void Add(RichTextPoint point, Func<Task> write)
         {
             if (!_anchors.TryGetValue(point.Paragraph, out var positions)) _anchors[point.Paragraph] = positions = [];
@@ -164,10 +170,9 @@ internal sealed partial class RtfProjectionWriter
     private async Task AnnotatedText(RichNodeId paragraph, int offset, TextSnapshot text)
     {
         var end = checked(offset + text.Length);
-        var positions = _anchors.GetValueOrDefault(paragraph);
         var start = offset;
-        if (positions is not null)
-            foreach (var position in positions.Keys.Where(position => position >= offset && position < end))
+        if (_anchorOffsets.TryGetValue(paragraph, out var positions))
+            while (positions.TryPeek(out var position) && position < end)
             {
                 foreach (var chunk in text.GetChunks(new(start - offset, position - start)))
                     await _output.TextAsync(chunk, _cancellation).ConfigureAwait(false);
@@ -180,8 +185,9 @@ internal sealed partial class RtfProjectionWriter
 
     private async Task Anchors(RichNodeId paragraph, int offset)
     {
-        if (!_anchors.TryGetValue(paragraph, out var positions) || !positions.TryGetValue(offset, out var events) || !_writtenAnchors.Add((paragraph, offset))) return;
-        foreach (var write in events) await write();
+        if (!_anchorOffsets.TryGetValue(paragraph, out var positions) || !positions.TryPeek(out var next) || next != offset) return;
+        positions.Dequeue();
+        foreach (var write in _anchors[paragraph][offset]) await write();
     }
 
     private async Task Marker(string destination, string name, RichTextSelection? range = null, bool reverse = false, RichAnnotationId? identity = null)
@@ -210,7 +216,6 @@ internal sealed partial class RtfProjectionWriter
         }
         // RTF DTTM has no zone. This destination fixes the library's UTC convention.
         await S(@"{\*\reutc}");
-        var lines = comment.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         // Preserve authored CR and LF individually, rather than normalizing annotations.
         var start = 0;
         for (var i = 0; i < comment.Text.Length; i++)
