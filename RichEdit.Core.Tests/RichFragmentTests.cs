@@ -169,4 +169,16 @@ public sealed class RichFragmentTests
         destination.Edit(edit => edit.InsertFragment(edit.Body, 1, fragment));
         Assert.Equal(2, destination.CurrentSnapshot.Nodes.Values.OfType<RichTable>().Count());
     }
+
+    [Fact]
+    public void CrossItemCopyRetainsPartialTextAndListCounters()
+    {
+        var document = RichDocument.FromPlainText("skip\nabc\ndef");
+        document.Edit(edit => edit.WrapInList(edit.Body, 0, 3, true, 7));
+        var snapshot = document.CurrentSnapshot;
+        var fragment = RichDocumentFragment.FromSelection(snapshot,
+            new RichTextSelection(new(snapshot.Body, new(6), 2), new(snapshot.Body, new(4), 1)));
+        Assert.Equal("bc\nde", fragment.Content.ProjectText().Text.ToString());
+        Assert.Equal(8, Assert.Single(fragment.Content.Nodes.Values.OfType<RichList>()).StartNumber);
+    }
 }

@@ -36,25 +36,69 @@ public sealed class RichDocumentFragment
                 var reverse = snapshot.ComparePoints(text.Anchor, text.Active) > 0;
                 var start = reverse ? text.Active : text.Anchor;
                 var end = reverse ? text.Anchor : text.Active;
-                var first = snapshot.Get<RichParagraph>(start.Paragraph);
-                var last = snapshot.Get<RichParagraph>(end.Paragraph);
-                if (first.Parent != last.Parent) throw new ArgumentException("Use a table-cell selection to copy across cells or a structural block boundary.", nameof(selection));
-                var siblings = RichDocumentSnapshot.Children(snapshot.Get<RichNode>(first.Parent!.Value)).ToArray();
-                var firstIndex = Array.IndexOf(siblings, first.Id);
-                var lastIndex = Array.IndexOf(siblings, last.Id);
-                for (var index = firstIndex; index <= lastIndex; index++)
+                var from = Path(start.Paragraph);
+                var to = Path(end.Paragraph);
+                var container = start.Paragraph;
+                while (snapshot.Nodes[container].Parent is { } ancestor)
                 {
-                    if (snapshot.Get<RichNode>(siblings[index]) is not RichParagraph paragraph)
+                    container = ancestor;
+                    if (to.ContainsKey(container) && snapshot.Nodes[container] is not RichList) break;
+                    if (snapshot.Nodes[container] is RichTableCell or RichStory) { container = default; break; }
+                }
+                if (!container.IsValid)
+                    throw new ArgumentException("Use a cell selection to copy across table cells.", nameof(selection));
+                blocks.AddRange(SliceBlocks(container, body));
+
+                Dictionary<RichNodeId, RichNodeId> Path(RichNodeId paragraph)
+                {
+                    var path = new Dictionary<RichNodeId, RichNodeId>();
+                    for (var node = snapshot.Get<RichNode>(paragraph); node.Parent is { } parent; node = snapshot.Get<RichNode>(parent))
                     {
-                        Copy(siblings[index]);
-                        nodes[siblings[index]] = nodes[siblings[index]] with { Parent = body };
-                        blocks.Add(siblings[index]);
-                        continue;
+                        path.Add(parent, node.Id);
+                        if (snapshot.Nodes[parent] is RichStory or RichTableCell) break;
                     }
-                    var from = index == firstIndex ? start.Offset : 0;
-                    var to = index == lastIndex ? end.Offset : snapshot.GetParagraphLength(paragraph.Id);
-                    SliceParagraph(paragraph, from, to);
-                    blocks.Add(paragraph.Id);
+                    return path;
+                }
+
+                ImmutableList<RichNodeId> SliceBlocks(RichNodeId parentId, RichNodeId destination)
+                {
+                    var children = RichDocumentSnapshot.Children(snapshot.Nodes[parentId]).ToImmutableList();
+                    var begin = from.TryGetValue(parentId, out var first) ? children.IndexOf(first) : 0;
+                    var limit = to.TryGetValue(parentId, out var last) ? children.IndexOf(last) + 1 : children.Count;
+                    var selected = children.GetRange(begin, limit - begin);
+                    foreach (var id in selected)
+                    {
+                        if (snapshot.Nodes[id] is RichParagraph paragraph)
+                        {
+                            SliceParagraph(paragraph, id == start.Paragraph ? start.Offset : 0,
+                                id == end.Paragraph ? end.Offset : snapshot.GetParagraphLength(id));
+                        }
+                        else if (snapshot.Nodes[id] is RichList list && (from.ContainsKey(id) || to.ContainsKey(id)))
+                            SliceList(list);
+                        else Copy(id);
+                        nodes[id] = nodes[id] with { Parent = destination };
+                    }
+                    return selected;
+                }
+
+                void SliceList(RichList list)
+                {
+                    var begin = from.TryGetValue(list.Id, out var first) ? list.Items.IndexOf(first) : 0;
+                    var limit = to.TryGetValue(list.Id, out var last) ? list.Items.IndexOf(last) + 1 : list.Items.Count;
+                    var items = list.Items.GetRange(begin, limit - begin);
+                    foreach (var id in items)
+                    {
+                        var item = snapshot.Get<RichListItem>(id);
+                        var children = SliceBlocks(id, id);
+                        if (nodes[children[0]] is not RichParagraph)
+                        {
+                            var marker = snapshot.Get<RichParagraph>(item.Blocks[0]);
+                            nodes.Add(marker.Id, marker with { Inlines = [] });
+                            children = children.Insert(0, marker.Id);
+                        }
+                        nodes.Add(id, item with { Blocks = children });
+                    }
+                    nodes.Add(list.Id, list with { Items = items, StartNumber = list.StartNumber + begin });
                 }
                 break;
             case RichObjectSelection selected:
