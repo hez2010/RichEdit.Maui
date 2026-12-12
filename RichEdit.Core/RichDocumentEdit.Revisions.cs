@@ -5,11 +5,11 @@ namespace RichEdit.Core;
 public sealed partial class RichDocumentEdit
 {
     private RichDocumentSnapshot? _resolutionExpected;
-    private readonly RichDocumentSnapshot _resolutionInitial;
+    private readonly RichDocumentSnapshot _initial;
 
     private void BeginRevisionResolution()
     {
-        if (!Candidate(validate: false).ContentEquals(_resolutionExpected ?? _resolutionInitial))
+        if (!Candidate(validate: false).ContentEquals(_resolutionExpected ?? _initial))
             throw new InvalidOperationException("Revision resolution cannot be combined with other authored changes in one transaction.");
     }
     /// <summary>Accepts a change group and its pending prerequisites atomically, releasing retained before-content.</summary>
@@ -62,7 +62,9 @@ public sealed partial class RichDocumentEdit
         var affected = delta.Nodes.Values.SelectMany(value => new[] { value.Before, value.After })
             .OfType<RichNode>().Select(node => node is RichParagraph ? node.Id : node is RichInline ? node.Parent : null)
             .OfType<RichNodeId>().Distinct().Where(id => before.Nodes.GetValueOrDefault(id) is RichParagraph).ToArray();
-        Restore(_nodes, delta.Nodes);
+        foreach (var (id, change) in delta.Nodes)
+            if (change.Before is { } node) _nodes[id] = node;
+            else _nodes.Remove(id);
         var restored = Candidate(validate: false);
         var mapped = new HashSet<RichNodeId>();
         foreach (var edit in delta.TextEdits.Reverse())

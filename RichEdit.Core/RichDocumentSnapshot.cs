@@ -235,6 +235,29 @@ public sealed partial class RichDocumentSnapshot
         _ => [],
     };
 
+    // Edits confined to existing paragraphs preserve the verified block tree and
+    // grids. Text is assembled from validated runs and separator-free insertions.
+    internal void ValidateEdit(RichDocumentSnapshot before, IReadOnlySet<RichNodeId> changed)
+    {
+        if (Styles != before.Styles || Assets != before.Assets || Revisions != before.Revisions ||
+            changed.Any(id => !IsLocal(before.Nodes.GetValueOrDefault(id), Nodes.GetValueOrDefault(id))))
+        {
+            Validate();
+            return;
+        }
+        _tableGrids = before._tableGrids;
+        foreach (var id in changed)
+            if (Nodes.TryGetValue(id, out var node)) ValidateNode(node, inspectText: false);
+        if (Comments != before.Comments || Bookmarks != before.Bookmarks) ValidateAnnotations();
+
+        static bool IsLocal(RichNode? old, RichNode? current) => (old, current) switch
+        {
+            (RichParagraph a, RichParagraph b) => a.Parent == b.Parent && (a.Inlines.Count != 0 || b.Inlines.Count == 0),
+            (null or RichInline, null or RichInline) => true,
+            _ => false,
+        };
+    }
+
     private void Validate()
     {
         foreach (var pair in Revisions)
@@ -267,6 +290,11 @@ public sealed partial class RichDocumentSnapshot
         }
         if (visited.Count != Nodes.Count) throw new ArgumentException("All authored nodes must be reachable from the body story.");
         foreach (var table in Nodes.Values.OfType<RichTable>()) _ = GetTableGrid(table.Id);
+        ValidateAnnotations();
+    }
+
+    private void ValidateAnnotations()
+    {
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in Bookmarks)
         {
@@ -303,7 +331,7 @@ public sealed partial class RichDocumentSnapshot
         _ => false,
     };
 
-    private void ValidateNode(RichNode node)
+    private void ValidateNode(RichNode node, bool inspectText = true)
     {
         if (node is RichTableCell cell) { ArgumentNullException.ThrowIfNull(cell.Format); cell.Format.Validate(); }
         if (node is not (RichStory or RichParagraph or RichList or RichListItem or RichTable or RichTableRow or RichTableCell or RichText or RichSoftBreak or RichImage or RichField))
@@ -336,7 +364,7 @@ public sealed partial class RichDocumentSnapshot
             case RichTable table when table.Columns.IsDefaultOrEmpty || table.Rows.Count == 0 || table.Columns.Any(width => width.Twips <= 0) ||
                 table.Columns.Sum(width => (long)width.Twips) > int.MaxValue:
                 throw new ArgumentException("Tables require rows and positive column widths whose total fits an RTF cell boundary.");
-            case RichText text:
+            case RichText text when inspectText:
                 ArgumentNullException.ThrowIfNull(text.Content);
                 foreach (var chunk in text.Content.GetChunks(new(0, text.Content.Length)))
                     if (chunk.Span.ContainsAny('\r', '\n', '\u2028'))

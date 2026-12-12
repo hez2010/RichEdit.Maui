@@ -228,4 +228,20 @@ public class RichDocumentTests
         Assert.Equal(TextEditRejection.StaleSelection,
             second.Edit(_ => throw new Exception(), expectedSelectionGeneration: first.SelectionGeneration).Rejection);
     }
+
+    [Fact]
+    public void LocalEditsValidateNewReferencesAndKeepUnrelatedTablesIntact()
+    {
+        var document = RichDocument.FromPlainText("text");
+        RichNodeId table = default;
+        document.Edit(edit => table = edit.InsertTable(edit.Body, 1, 1, [new(1000)]));
+        document.HistoryByteLimit = 0;
+        var before = document.CurrentSnapshot;
+        var start = new RichTextPoint(before.Body, new(2), 1);
+        Assert.Throws<ArgumentException>(() => document.Edit(edit => edit.SetCharacterStyle(start, 1, new(42))));
+        Assert.Same(before, document.CurrentSnapshot);
+        document.Edit(edit => edit.ReplaceText(start, 1, "A"));
+        Assert.False(document.CanUndo);
+        Assert.Equal(before.GetTableGrid(table)[0, 0], document.CurrentSnapshot.GetTableGrid(table)[0, 0]);
+    }
 }

@@ -7,7 +7,23 @@ namespace RichEdit.Core;
 public sealed partial class RichDocumentEdit
 {
     private readonly RichNodeId _body;
-    private readonly ImmutableDictionary<RichNodeId, RichNode>.Builder _nodes;
+    private readonly NodeEdits _nodes;
+    internal IReadOnlySet<RichNodeId> ChangedNodes => _nodes.Changed;
+
+    private sealed class NodeEdits(ImmutableDictionary<RichNodeId, RichNode> initial)
+    {
+        private readonly ImmutableDictionary<RichNodeId, RichNode>.Builder _values = initial.ToBuilder();
+        internal HashSet<RichNodeId> Changed { get; } = [];
+        internal RichNode this[RichNodeId id]
+        {
+            set { _values[id] = value; Changed.Add(id); }
+        }
+        internal void Add(RichNodeId id, RichNode value) { _values.Add(id, value); Changed.Add(id); }
+        internal void Remove(RichNodeId id) { _values.Remove(id); Changed.Add(id); }
+        internal RichNode? Find(RichNodeId id) => _values.TryGetValue(id, out var node) ? node : null;
+        internal ImmutableDictionary<RichNodeId, RichNode> ToImmutable() => _values.ToImmutable();
+    }
+
     private RichStyleSheet _styles;
     private readonly ImmutableDictionary<RichAssetId, RichImageAsset>.Builder _assets;
     private readonly ImmutableDictionary<RichAnnotationId, RichBookmark>.Builder _bookmarks;
@@ -22,9 +38,9 @@ public sealed partial class RichDocumentEdit
 
     internal RichDocumentEdit(RichDocumentSnapshot before, long nextId)
     {
-        _resolutionInitial = before;
+        _initial = before;
         _body = before.Body;
-        _nodes = before.Nodes.ToBuilder();
+        _nodes = new(before.Nodes);
         _styles = before.Styles;
         _assets = before.Assets.ToBuilder();
         _bookmarks = before.Bookmarks.ToBuilder();
@@ -345,7 +361,7 @@ public sealed partial class RichDocumentEdit
         }
         return true;
     }
-    private T Get<T>(RichNodeId id) where T : RichNode => _nodes.TryGetValue(id, out var node) && node is T value ? value :
+    private T Get<T>(RichNodeId id) where T : RichNode => _nodes.Find(id) is T value ? value :
         throw new ArgumentException("The structural node does not exist with the requested kind.", nameof(id));
     private RichNodeId Allocate() => new(checked(++_nextId));
     private static void ValidateText(string text)
@@ -384,7 +400,12 @@ public sealed partial class RichDocumentEdit
         return (result, new(_maps), _nextId);
     }
     internal void Close() => _open = false;
-    private RichDocumentSnapshot Candidate(bool validate = true) => new(_body, _nodes.ToImmutable(), _styles, validate: validate,
-        assets: _assets.ToImmutable(), bookmarks: _bookmarks.ToImmutable(), comments: _comments.ToImmutable(),
-        defaultCharacter: _defaultCharacter, defaultParagraph: _defaultParagraph, revisions: _revisions.ToImmutable());
+    private RichDocumentSnapshot Candidate(bool validate = true)
+    {
+        var candidate = new RichDocumentSnapshot(_body, _nodes.ToImmutable(), _styles, validate: false,
+            assets: _assets.ToImmutable(), bookmarks: _bookmarks.ToImmutable(), comments: _comments.ToImmutable(),
+            defaultCharacter: _defaultCharacter, defaultParagraph: _defaultParagraph, revisions: _revisions.ToImmutable());
+        if (validate) candidate.ValidateEdit(_initial, ChangedNodes);
+        return candidate;
+    }
 }

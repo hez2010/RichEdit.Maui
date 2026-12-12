@@ -135,13 +135,13 @@ public sealed partial class RichDocument
             try { edit(builder); return builder.Finish(); }
             finally { builder.Close(); }
         });
-        return CommitPrepared(before, plan.Snapshot, plan.Map, plan.NextId, builder.SelectionAfter, options, session);
+        return CommitPrepared(before, plan.Snapshot, plan.Map, plan.NextId, builder.SelectionAfter, options, session, builder.ChangedNodes);
     }
 
     internal long NextNodeId => _nextNode;
 
     internal RichEditResult CommitPrepared(RichDocumentSnapshot before, RichDocumentSnapshot candidate, RichAddressMap map,
-        long nextId, RichSelection? requestedSelection, RichEditOptions options, RichEditorSession? session, bool checkContentEquality = false)
+        long nextId, RichSelection? requestedSelection, RichEditOptions options, RichEditorSession? session, IReadOnlySet<RichNodeId> changedNodes, bool checkContentEquality = false)
     {
         VerifyIdle();
         if (!ReferenceEquals(before, CurrentSnapshot)) return new(TextEditRejection.StaleRevision);
@@ -159,8 +159,9 @@ public sealed partial class RichDocument
         var afterSelection = session is null ? null : requestedSelection ?? MapSelection(session.Selection, map, after);
         _state = checked(++_nextState);
         _nextNode = nextId;
-        var estimate = EstimateChange(before, after);
-        StoreHistory(new HistoryEntry(before, after, map, beforeState, _state, session?.Selection, afterSelection, options with { Tag = null }, estimate));
+        if (IsUndoGroupOpen || _historyLimit != 0 && _historyByteLimit != 0)
+            StoreHistory(new HistoryEntry(before, after, map, beforeState, _state, session?.Selection, afterSelection,
+                options with { Tag = null }, EstimateChange(before, after, changedNodes)));
         _historyBytes -= _redo.Sum(entry => entry.EstimatedBytes);
         _redo.Clear();
         TrimHistory();
@@ -305,15 +306,19 @@ public sealed partial class RichDocument
             history.RemoveFirst();
         }
     }
-    private static long EstimateChange(RichDocumentSnapshot before, RichDocumentSnapshot after)
+    private static long EstimateChange(RichDocumentSnapshot before, RichDocumentSnapshot after, IReadOnlySet<RichNodeId> changedNodes)
     {
         long estimate = 4096;
-        foreach (var pair in before.Nodes)
-            if (!after.Nodes.TryGetValue(pair.Key, out var value) || !ReferenceEquals(pair.Value, value))
-                estimate += 256 + (pair.Value is RichText text ? (long)text.Content.Length * 2 : 0);
-        foreach (var pair in after.Nodes)
-            if (!before.Nodes.TryGetValue(pair.Key, out var value) || !ReferenceEquals(pair.Value, value))
-                estimate += 256 + (pair.Value is RichText text ? (long)text.Content.Length * 2 : 0);
+        foreach (var id in changedNodes)
+        {
+            var old = before.Nodes.GetValueOrDefault(id);
+            var current = after.Nodes.GetValueOrDefault(id);
+            if (ReferenceEquals(old, current)) continue;
+            estimate += Size(old) + Size(current);
+        }
+        static long Size(RichNode? node) => node is null ? 0 : 256L + (node is RichText text ? text.Content.Length * 2L : 0);
+        if (before.Assets == after.Assets && before.Bookmarks == after.Bookmarks && before.Comments == after.Comments &&
+            before.Revisions == after.Revisions) return estimate;
         foreach (var pair in before.Assets)
             if (!after.Assets.TryGetValue(pair.Key, out var asset) || !ReferenceEquals(asset, pair.Value)) estimate += pair.Value.Data.Length;
         foreach (var pair in after.Assets)

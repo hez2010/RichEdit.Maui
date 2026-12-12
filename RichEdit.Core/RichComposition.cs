@@ -8,6 +8,7 @@ public sealed class RichComposition : IDisposable
     private readonly RichEditorSession _session;
     private readonly RichDocumentSnapshot _before;
     private RichAddressMap _map = new([]);
+    private readonly HashSet<RichNodeId> _changedNodes = [];
     private long _nextId;
     private bool _closed;
     internal RichComposition(RichEditorSession session)
@@ -46,6 +47,7 @@ public sealed class RichComposition : IDisposable
         Snapshot = plan.Snapshot.WithRevision(default);
         Selection = requested;
         _map = _map.Then(plan.Map);
+        _changedNodes.UnionWith(builder.ChangedNodes);
         _nextId = plan.NextId;
         Generation++;
         _session.NotifyComposition();
@@ -60,7 +62,7 @@ public sealed class RichComposition : IDisposable
         try
         {
             return _session.Document.CommitPrepared(_before, Snapshot, _map, _nextId, Selection,
-                new(description, Origin: TextChangeOrigin.User), _session, checkContentEquality: true);
+                new(description, Origin: TextChangeOrigin.User), _session, _changedNodes, checkContentEquality: true);
         }
         finally { _session.NotifyComposition(); }
     }
