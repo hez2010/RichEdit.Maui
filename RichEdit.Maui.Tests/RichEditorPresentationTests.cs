@@ -259,4 +259,23 @@ public sealed partial class RichEditorPresentationTests
         }
         finally { editor.NativeView.Handler = null; ((IElementHandler)handler).DisconnectHandler(); }
     });
+
+    [Fact]
+    public Task OpposingAffinitiesKeepMappedDecorationsDisjoint() => WindowsTestHost.RunAsync(() =>
+    {
+        var editor = new RichEditor { Document = RichDocument.FromPlainText("abc") };
+        using var layer = editor.Presentation.CreateDecorationLayer();
+        var start = new RichTextPoint(editor.Document.CurrentSnapshot.Body, new(2), 0);
+        var edge = start with { Offset = 1 };
+        Assert.True(layer.TryPublish(layer.BeginUpdate(), new RichEditorDecoration[]
+        {
+            new(new(start, edge), new() { Italic = true }),
+            new(new(edge with { Affinity = CaretAffinity.Upstream }, start with { Offset = 2 }), new() { Italic = false }),
+        }));
+        editor.Document.Edit(edit => edit.ReplaceText(edge, 0, "q"));
+        editor.Presentation.Refresh();
+        var display = editor.NativeView.Decorations.Project(editor.NativeView.Document.CurrentSnapshot);
+        Assert.True(display.GetCharacterFormat(1).Italic);
+        Assert.False(display.GetCharacterFormat(2).Italic);
+    });
 }

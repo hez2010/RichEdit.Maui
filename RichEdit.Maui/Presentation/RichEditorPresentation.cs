@@ -180,9 +180,21 @@ public sealed partial class RichEditorDecorationLayer : IDisposable
                 .Where(range => range.Length != 0 && projection.ContainsParagraph(range.Start.Paragraph))
                 .Select(range => new RichTextDecoration(new(projection.GetOffset(range.Start), range.Length), item.Style)))
                 .OrderBy(item => item.Range.Start).ToArray();
-            layer.TrySet(surface.Document.Revision, items);
+            layer.TrySet(surface.Document.Revision, Disjoint(items));
         }
     }
+    // Both edges can claim an insertion. Give the earlier span the shared text.
+    private static IEnumerable<RichTextDecoration> Disjoint(IEnumerable<RichTextDecoration> ordered)
+    {
+        var end = 0;
+        foreach (var item in ordered)
+        {
+            if (item.Range.End <= end) continue;
+            yield return item.Range.Start >= end ? item : item with { Range = new(end, item.Range.End - end) };
+            end = item.Range.End;
+        }
+    }
+
     /// <summary>Clears appearance and invalidates in-flight requests without disposing the layer.</summary>
     public void Clear() { Verify(); _generation++; _items = []; foreach (var layer in _native.Values) layer.Clear(); }
     /// <summary>Restores underlying appearance and releases this producer.</summary>
