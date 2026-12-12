@@ -300,4 +300,17 @@ public partial class CodeEditorTests
         first.Edit(edit => edit.InsertText(3, "!"));
         Assert.Equal(new[] { "new", "old!" }, changes);
     });
+
+    [Fact]
+    public Task SelectionTextBindingUpdatesWhenTheRangeSurvivesRebinding() => WindowsTestHost.RunAsync(() =>
+    {
+        var editor = new CodeEditor { Document = new("abc"), SelectedRange = new(0, 1) };
+        string? observed = null;
+        editor.Selection.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(editor.Selection.Text)) observed = editor.Selection.Text;
+        };
+        editor.Document = new("xyz");
+        Assert.Equal("x", observed);
+    });
 }

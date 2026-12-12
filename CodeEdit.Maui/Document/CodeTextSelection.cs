@@ -11,6 +11,7 @@ public sealed partial class CodeTextSelection : INotifyPropertyChanged
     internal CodeTextSelection(CodeEditor editor)
     {
         _editor = editor;
+        editor.DocumentChanged += (_, _) => PropertyChanged?.Invoke(this, new(nameof(Text)));
         editor.ContentChanged += (_, _) => PropertyChanged?.Invoke(this, new(nameof(Text)));
         editor.SelectionChanged += (_, _) =>
         {
