@@ -205,13 +205,32 @@ public partial class RichEditText
             if (action is AccessibilityAction.NextAtMovementGranularity or AccessibilityAction.PreviousAtMovementGranularity)
             {
                 var forward = action == AccessibilityAction.NextAtMovementGranularity;
-                var source = editor.InputSnapshot.Text;
+                var source = editor.InputSnapshot.TextBuffer;
                 var unit = (MovementGranularity)(arguments?.GetInt(AccessibilityNodeInfo.ActionArgumentMovementGranularityInt) ?? 1);
-                var boundaries = unit == MovementGranularity.Character ? StringInfo.ParseCombiningCharacters(source) :
-                    Enumerable.Range(0, source.Length).Where(index => index == 0 || (unit == MovementGranularity.Word ?
-                        char.IsWhiteSpace(source[index - 1]) != char.IsWhiteSpace(source[index]) : source[index - 1] == '\n')).ToArray();
                 var active = editor.InputSelection.Active;
-                var next = forward ? boundaries.Append(source.Length).FirstOrDefault(position => position > active, active) : boundaries.LastOrDefault(position => position < active, active);
+                int next;
+                if (unit == MovementGranularity.Line && Layout is { } layout)
+                {
+                    var map = handler.NativeProjection;
+                    var line = layout.GetLineForOffset(map.ToDisplayCaret(active));
+                    if (forward) line++;
+                    else if (map.ToSource(layout.GetLineStart(line)) == active) line--;
+                    next = line < 0 ? 0 : line >= layout.LineCount ? source.Length : map.ToSource(layout.GetLineStart(line));
+                }
+                else if (unit == MovementGranularity.Character || unit == MovementGranularity.Word)
+                {
+                    var boundaries = unit == MovementGranularity.Character ? StringInfo.ParseCombiningCharacters(source.ToString()) :
+                        Enumerable.Range(0, source.Length).Where(index => index == 0 ||
+                            char.IsWhiteSpace(source[index - 1]) != char.IsWhiteSpace(source[index])).ToArray();
+                    next = forward ? boundaries.FirstOrDefault(position => position > active, source.Length) :
+                        boundaries.LastOrDefault(position => position < active, active);
+                }
+                else
+                {
+                    var position = source.GetPosition(active);
+                    var line = position.Line + (forward ? 1 : position.Column == 0 ? -1 : 0);
+                    next = line < 0 ? 0 : line >= source.LineCount ? source.Length : source.GetLine(line).Span.Start;
+                }
                 if (next == active)
                     return false;
 
