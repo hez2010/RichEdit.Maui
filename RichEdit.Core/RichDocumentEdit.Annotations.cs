@@ -62,18 +62,7 @@ public sealed partial class RichDocumentEdit
     private void Record(RichAddressMap.Step step)
     {
         _maps.Add(step);
-        foreach (var id in _comments.Keys.ToArray())
-        {
-            var comment = _comments[id];
-            var range = Map(comment.Range);
-            if (range != comment.Range) _comments[id] = comment with { Range = range };
-        }
-        foreach (var id in _bookmarks.Keys.ToArray())
-        {
-            var bookmark = _bookmarks[id];
-            var range = Map(bookmark.Range);
-            if (range != bookmark.Range) _bookmarks[id] = bookmark with { Range = range };
-        }
+        MapAnnotations(Map);
 
         RichTextSelection? Map(RichTextSelection? range)
         {
@@ -84,6 +73,29 @@ public sealed partial class RichDocumentEdit
             var anchor = step.Map(range.Anchor);
             var active = step.Map(range.Active);
             return anchor is { } first && active is { } second ? new(first, second) : null;
+        }
+    }
+
+    private void OrphanCoveredAnnotations(RichDocumentSnapshot snapshot, RichTextPoint start, RichTextPoint end)
+    {
+        MapAnnotations(range => range is not null && range.Anchor.Paragraph != range.Active.Paragraph &&
+            Covered(range.Anchor) && Covered(range.Active) ? null : range);
+        bool Covered(RichTextPoint point) => snapshot.ComparePoints(start, point) <= 0 && snapshot.ComparePoints(point, end) <= 0;
+    }
+
+    private void MapAnnotations(Func<RichTextSelection?, RichTextSelection?> map)
+    {
+        foreach (var id in _comments.Keys.ToArray())
+        {
+            var comment = _comments[id];
+            var range = map(comment.Range);
+            if (range != comment.Range) _comments[id] = comment with { Range = range };
+        }
+        foreach (var id in _bookmarks.Keys.ToArray())
+        {
+            var bookmark = _bookmarks[id];
+            var range = map(bookmark.Range);
+            if (range != bookmark.Range) _bookmarks[id] = bookmark with { Range = range };
         }
     }
 }

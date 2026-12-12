@@ -82,4 +82,22 @@ public class RichAnnotationTests
         document.Undo();
         Assert.True(document.CurrentSnapshot.Comments[comment].IsOrphaned);
     }
+
+    [Fact]
+    public void RemovingAcrossParagraphsOrphansCoveredRangesInBothDirections()
+    {
+        var document = RichDocument.FromPlainText("abc\ndef");
+        var start = new RichTextPoint(document.CurrentSnapshot.Body, new(2), 1);
+        var end = start with { Paragraph = new(4) };
+        document.Edit(edit =>
+        {
+            edit.AddBookmark("Name", new(start, end));
+            edit.AddComment(new(end, start), "note");
+            edit.AddBookmark("Caret", new(start, start));
+        });
+        document.Edit(edit => edit.ReplaceSelection(new RichTextSelection(start, end), ""));
+        Assert.True(Assert.Single(document.CurrentSnapshot.Comments.Values).IsOrphaned);
+        Assert.True(document.CurrentSnapshot.Bookmarks.Values.Single(x => x.Name == "Name").IsOrphaned);
+        Assert.False(document.CurrentSnapshot.Bookmarks.Values.Single(x => x.Name == "Caret").IsOrphaned);
+    }
 }

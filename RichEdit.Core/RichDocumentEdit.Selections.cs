@@ -66,6 +66,7 @@ public sealed partial class RichDocumentEdit
                     var resulting = start with { Offset = start.Offset + text.Length };
                     return new RichTextSelection(resulting, resulting);
                 }
+                if (start.Paragraph != end.Paragraph) OrphanCoveredAnnotations(snapshot, start, end);
                 RemoveTextSelection(start, end);
                 break;
             default: throw new ArgumentException("Unsupported selection kind.", nameof(selection));
