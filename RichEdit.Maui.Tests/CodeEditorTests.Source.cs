@@ -240,4 +240,15 @@ public partial class CodeEditorTests
         fixture.Handler.PlatformView.Document.Selection.Delete(TextRangeUnit.Character, -1);
         Assert.Equal("éa", fixture.Editor.Document.Text);
     });
+
+    [Fact]
+    public Task NativeBackspaceMergesAdjacentTargetsBeforeVirtualSpacePlanning() => WindowsTestHost.RunAsync(() =>
+    {
+        var editor = new CodeEditor { Document = new("abcd") };
+        editor.Selections = new((TextSelection[])[new(1, 1), new(2, 2), new(4, 4) { AnchorVirtualSpaces = 1, ActiveVirtualSpaces = 1 }]);
+        var view = editor.TextView;
+        view.UpdateDocumentFromPlatform(RichTextDocumentSnapshot.CreateSourceProjection(TextSnapshot.FromText("bcd")), 0, 0, view.EditSourceToken);
+        Assert.Equal("cd", editor.Document.Text);
+        Assert.Equal(2, editor.Selections.Count);
+    });
 }

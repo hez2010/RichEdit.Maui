@@ -71,8 +71,9 @@ public partial class NativeEditorView
                 if (deletesForward) return item with { Active = item.Active == before.Length ? item.Active : item.Active + NextTextElementLength(before.TextBuffer, item.Active) };
                 return item;
             }).ToArray();
-            var plan = TextSelectionReplacement.Plan(before.TextBuffer, new(targets, selections.PrimaryIndex),
-                selections.Select(_ => primaryChange.InsertedText).ToArray(), caretOffset);
+            var normalized = new TextSelectionSet(targets, selections.PrimaryIndex);
+            var plan = TextSelectionReplacement.Plan(before.TextBuffer, normalized,
+                normalized.Select(_ => primaryChange.InsertedText).ToArray(), caretOffset);
             var undoPrimary = new RichTextTextChange(primaryChange.NewRange, before.GetText(primaryChange.OldRange));
             if (MaxLength >= 0 && plan.Length > MaxLength && plan.Length > before.Length)
                 return new(before, [], native, (RichTextChange[])[undoPrimary], selections);
