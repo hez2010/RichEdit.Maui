@@ -145,6 +145,7 @@ public sealed partial class RichTextAdornments : IReadOnlyList<RichTextAdornment
 {
     private readonly NativeEditorView _editor;
     private readonly List<RichTextAdornment> _items = [];
+    private readonly List<WeakReference<RichTextWidgetSource>> _sources = [];
     private readonly Dictionary<View, RichTextAdornment> _views = new(ReferenceEqualityComparer.Instance);
     private double _marginWidth;
     private int _updateDepth;
@@ -167,7 +168,10 @@ public sealed partial class RichTextAdornments : IReadOnlyList<RichTextAdornment
     {
         _editor.VerifyAccess();
         ArgumentNullException.ThrowIfNull(create);
-        return new(this, create, recycle);
+        var source = new RichTextWidgetSource(this, create, recycle);
+        _sources.RemoveAll(reference => !reference.TryGetTarget(out _));
+        _sources.Add(new(source));
+        return source;
     }
 
     internal RichTextAdornment AddWidget(RichTextWidget widget, Func<View> create, Action<View>? recycle)
@@ -305,6 +309,8 @@ public sealed partial class RichTextAdornments : IReadOnlyList<RichTextAdornment
     public void Clear()
     {
         _editor.VerifyAccess();
+        foreach (var reference in _sources)
+            if (reference.TryGetTarget(out var source)) source.Reset();
         if (_items.Count == 0)
             return;
 

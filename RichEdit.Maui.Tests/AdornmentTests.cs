@@ -389,4 +389,26 @@ public class AdornmentTests
             ((IElementHandler)handler).DisconnectHandler();
         }
     });
+
+    [Fact]
+    public Task ClearedOrDisposedSourcesCannotRepublishOldWork() => WindowsTestHost.RunAsync(() =>
+    {
+        var editor = new CodeEditor();
+        var document = editor.Document;
+        using var source = editor.Adornments.CreateSource(_ => new Label());
+        var request = source.BeginUpdate();
+        editor.Adornments.Clear();
+        Assert.False(source.TryPublish(request, []));
+        request = source.BeginUpdate();
+        editor.Document = new();
+        editor.Document = document;
+        Assert.False(source.TryPublish(request, []));
+        IEnumerable<RichTextWidget> Widgets()
+        {
+            source.Dispose();
+            yield return new("old", 0, new(2, 2));
+        }
+        Assert.False(source.TryPublish(source.BeginUpdate(), Widgets()));
+        Assert.Empty(editor.Adornments);
+    });
 }

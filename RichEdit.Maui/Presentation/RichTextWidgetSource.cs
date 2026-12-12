@@ -48,7 +48,7 @@ public sealed partial class RichTextWidgetSource : IDisposable
     /// <remarks>Validate and copy descriptor data before updating handles. Factories are not invoked by publication.</remarks>
     public bool TryPublish(RichTextWidgetRequest request, IEnumerable<RichTextWidget> widgets)
     {
-        Verify();
+        _owner.Editor.VerifyAccess();
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(widgets);
         if (!Current(request)) return false;
@@ -81,7 +81,13 @@ public sealed partial class RichTextWidgetSource : IDisposable
         return true;
     }
 
-    private bool Current(RichTextWidgetRequest request) => ReferenceEquals(request.Source, this) && request.Generation == _generation && request.DocumentRevision == _owner.Editor.Document.Revision;
+    internal void Reset()
+    {
+        _generation++;
+        _items.Clear();
+    }
+
+    private bool Current(RichTextWidgetRequest request) => !_disposed && ReferenceEquals(request.Source, this) && request.Generation == _generation && request.DocumentRevision == _owner.Editor.Document.Revision;
     private void Verify() { _owner.Editor.VerifyAccess(); ObjectDisposedException.ThrowIf(_disposed, this); }
 
     /// <summary>Removes this producer's widgets and recycles created views without changing source or history.</summary>
