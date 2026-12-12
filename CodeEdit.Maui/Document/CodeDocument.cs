@@ -27,14 +27,8 @@ public sealed partial class CodeDocument : INotifyPropertyChanged
     public CodeDocument(string? text = null)
     {
         Source = new TextDocument(text ?? "");
-        Source.Changed += (_, args) =>
-        {
-            Changed?.Invoke(this, args);
-            foreach (var name in new[] { nameof(Version), nameof(Revision), nameof(Length), nameof(Text), nameof(CurrentSnapshot) })
-                PropertyChanged?.Invoke(this, new(name));
-            NotifyState();
-        };
-        Source.StateChanged += (_, _) => NotifyState();
+        Source.Changed += (_, args) => Publish(args);
+        Source.StateChanged += (_, _) => Publish(null);
     }
 
     /// <summary>Creates a source document preserving its exact line endings.</summary>
@@ -144,11 +138,33 @@ public sealed partial class CodeDocument : INotifyPropertyChanged
     /// <summary>Gets the estimated history storage, excluding application-held snapshots.</summary>
     public long RetainedHistoryByteEstimate => Source.RetainedHistoryByteEstimate;
 
-    private void NotifyState()
+    private static readonly string[] ContentProperties = [nameof(Version), nameof(Revision), nameof(Length), nameof(Text), nameof(CurrentSnapshot)];
+    private static readonly string[] StateProperties = [nameof(CanUndo), nameof(CanRedo), nameof(UndoDescription), nameof(RedoDescription),
+        nameof(IsModified), nameof(IsUndoGroupOpen), nameof(RetainedHistoryByteEstimate)];
+
+    private void Publish(TextDocumentChangedEventArgs? change)
     {
-        foreach (var name in new[] { nameof(CanUndo), nameof(CanRedo), nameof(UndoDescription), nameof(RedoDescription),
-            nameof(IsModified), nameof(IsUndoGroupOpen), nameof(RetainedHistoryByteEstimate) })
-            PropertyChanged?.Invoke(this, new(name));
+        List<Exception>? errors = null;
+        if (change is not null && Changed is { } changed)
+            foreach (EventHandler<TextDocumentChangedEventArgs> handler in changed.GetInvocationList())
+                try { handler(this, change); } catch (Exception error) { (errors ??= []).Add(error); }
+        if (PropertyChanged is { } properties)
+        {
+            var handlers = properties.GetInvocationList();
+            if (change is not null) Notify(ContentProperties);
+            Notify(StateProperties);
+
+            void Notify(string[] names)
+            {
+                foreach (var name in names)
+                {
+                    var args = new PropertyChangedEventArgs(name);
+                    foreach (PropertyChangedEventHandler handler in handlers)
+                        try { handler(this, args); } catch (Exception error) { (errors ??= []).Add(error); }
+                }
+            }
+        }
+        if (errors is not null) throw new AggregateException(errors);
     }
 
 }

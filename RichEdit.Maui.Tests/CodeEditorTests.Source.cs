@@ -269,4 +269,20 @@ public partial class CodeEditorTests
         editor.Undo();
         Assert.Equal("a", editor.Document.Text);
     });
+
+    [Fact]
+    public void SourceObserverFailuresDoNotSuppressLaterBindings()
+    {
+        var document = new CodeDocument();
+        string? text = null;
+        var properties = new List<string?>();
+        document.Changed += (_, _) => throw new InvalidOperationException();
+        document.Changed += (_, args) => text = args.After.ToString();
+        document.PropertyChanged += (_, _) => throw new InvalidOperationException();
+        document.PropertyChanged += (_, args) => properties.Add(args.PropertyName);
+        Assert.Throws<AggregateException>(() => document.Edit(edit => edit.InsertText(0, "a")));
+        Assert.Equal("a", text);
+        Assert.Contains(nameof(CodeDocument.IsModified), properties);
+        Assert.Contains(nameof(CodeDocument.Text), properties);
+    }
 }
