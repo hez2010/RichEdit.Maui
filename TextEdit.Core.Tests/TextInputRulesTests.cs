@@ -62,4 +62,18 @@ public sealed class TextInputRulesTests
         Assert.Equal("foo foo", result.Snapshot.ToString());
         Assert.Equal(3, result.Selections.Primary.Active);
     }
+
+    [Fact]
+    public void RulesAndCompositionRejectVirtualCaretsInsideLinesBeforeCommit()
+    {
+        var document = new TextDocument("abc");
+        using var session = document.CreateSession();
+        var invalid = new TextSelection(1, 1) { AnchorVirtualSpaces = 1, ActiveVirtualSpaces = 1 };
+        using var rule = session.InputRules.Register(context => context.SetSelections(new([invalid])));
+        Assert.Throws<ArgumentException>(() => session.InputRules.Plan(document.CurrentSnapshot, document.CurrentSnapshot,
+            session.Selections, session.Selections, []));
+        using var composition = session.BeginComposition();
+        Assert.Throws<ArgumentException>(() => composition.Update(_ => { }, invalid));
+        Assert.Equal(0, composition.Generation);
+    }
 }

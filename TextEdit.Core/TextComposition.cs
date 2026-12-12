@@ -47,7 +47,8 @@ public sealed class TextComposition : IDisposable
         });
         if (plan.Selections is not null)
             throw new ArgumentException("Supply the provisional primary selection to Update instead of setting a document selection.", nameof(update));
-        selection.Range.Validate(plan.Snapshot.Length);
+        selection = selection with { Id = _beforeSelections.Primary.Id };
+        new TextSelectionSet([selection]).Validate(plan.Snapshot);
         var length = Snapshot.Length;
         foreach (var change in plan.Changes)
         {
@@ -59,7 +60,7 @@ public sealed class TextComposition : IDisposable
         }
         _changes.AddRange(plan.Changes);
         Snapshot = plan.Snapshot.WithRevision(default);
-        Selection = selection with { Id = _beforeSelections.Primary.Id };
+        Selection = selection;
         Generation++;
         _session.NotifyComposition();
     }

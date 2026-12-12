@@ -107,8 +107,8 @@ public sealed class TextInputRules
         ArgumentNullException.ThrowIfNull(beforeSelections);
         ArgumentNullException.ThrowIfNull(selections);
         ArgumentNullException.ThrowIfNull(inputChanges);
-        beforeSelections.Validate(before.Length);
-        selections.Validate(input.Length);
+        beforeSelections.Validate(before);
+        selections.Validate(input);
         VerifyIdle();
         _planning = true;
         try
@@ -145,7 +145,7 @@ public sealed class TextInputRules
                     resulting[i] = resulting[i] with { Anchor = Map(resulting[i].Anchor, edit), Active = Map(resulting[i].Active, edit) };
             }
             var selection = explicitSelections ?? new TextSelectionSet(resulting, selections.PrimaryIndex);
-            selection.Validate(result.Length);
+            selection.Validate(result);
             return new(result, selection, [.. ordered.Reverse()]);
         }
         finally { _planning = false; }
