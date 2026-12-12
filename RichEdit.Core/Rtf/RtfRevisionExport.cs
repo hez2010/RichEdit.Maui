@@ -12,7 +12,7 @@ internal sealed record RtfRevisionExport(RichRevision Revision, RtfRevisionConte
         foreach (var revision in snapshot.Revisions.Values.OrderByDescending(revision => revision.Id))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var before = RtfRevisionContext.Before(current, revision.Delta);
+            var before = RtfRevisionContext.Before(current, revision.Delta, validate: false);
             var root = revision.Nodes.GetValueOrDefault(snapshot.Body);
             yield return new(revision, RtfRevisionContext.Create(before, revision.Delta, cancellationToken), RtfRevisionContext.Create(current, revision.Delta, cancellationToken),
                 (root?.Before as RichStory)?.Blocks, (root?.After as RichStory)?.Blocks);

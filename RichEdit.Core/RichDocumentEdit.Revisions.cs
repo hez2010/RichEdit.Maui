@@ -40,6 +40,17 @@ public sealed partial class RichDocumentEdit
         _resolutionExpected = Candidate(validate: false);
     }
 
+    internal void RejectAllRevisions(CancellationToken cancellationToken)
+    {
+        var pending = _revisions.ToImmutable();
+        _revisions.Clear();
+        foreach (var revision in pending.Values.OrderByDescending(revision => revision.Id))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            RestoreRevision(revision.Delta);
+        }
+    }
+
     private void RestoreRevision(RichRevisionDelta delta)
     {
         var before = Candidate(validate: false);
@@ -67,9 +78,12 @@ public sealed partial class RichDocumentEdit
             if (oldText.FindDifference(newText, out _) is { } difference)
                 Record(new RichAddressMap.Text(paragraph, difference.Before.Start, difference.Before.Length, difference.After.Length));
         }
-        var definitions = _styles.Definitions.ToBuilder();
-        Restore(definitions, delta.Styles);
-        _styles = new(definitions.Values);
+        if (!delta.Styles.IsEmpty)
+        {
+            var definitions = _styles.Definitions.ToBuilder();
+            Restore(definitions, delta.Styles);
+            _styles = new(definitions.Values);
+        }
         Restore(_assets, delta.Assets);
         Restore(_bookmarks, delta.Bookmarks);
         Restore(_comments, delta.Comments);

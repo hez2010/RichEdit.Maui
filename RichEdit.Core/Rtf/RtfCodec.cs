@@ -58,13 +58,26 @@ public static class RtfCodec
     }
 
     /// <summary>Assesses the same immutable state used by the writer before a host opens or replaces its destination.</summary>
-    public static ImmutableArray<RtfDiagnostic> Assess(RichDocumentSnapshot snapshot)
+    public static ImmutableArray<RtfDiagnostic> Assess(RichDocumentSnapshot snapshot) => Assess(snapshot, default);
+
+    private static ImmutableArray<RtfDiagnostic> Assess(RichDocumentSnapshot snapshot, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         var diagnostics = ImmutableArray.CreateBuilder<RtfDiagnostic>();
-        if (snapshot.Nodes.Values.OfType<RichList>().Count() > 2000)
+        var lists = snapshot.Nodes.Values.OfType<RichList>().Count();
+        if (lists > 2000)
             diagnostics.Add(new("lists", "RTF supports at most 2,000 list overrides."));
-        foreach (var entry in RtfRevisionExport.Create(snapshot))
+        // A retained context is a subset of its historical state. Only build
+        // contexts when a historical state can exceed the list table capacity.
+        foreach (var revision in snapshot.Revisions.Values.OrderByDescending(item => item.Id))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (lists > 2000) break;
+            foreach (var value in revision.Nodes.Values)
+                lists += (value.Before is RichList ? 1 : 0) - (value.After is RichList ? 1 : 0);
+        }
+        if (lists <= 2000) return diagnostics.ToImmutable();
+        foreach (var entry in RtfRevisionExport.Create(snapshot, cancellationToken))
             if (entry.Before.Content.Nodes.Values.OfType<RichList>().Count() > 2000 || entry.After.Content.Nodes.Values.OfType<RichList>().Count() > 2000)
                 diagnostics.Add(new("revision-lists", $"Revision {entry.Revision.Id} exceeds the RTF capacity of 2,000 list overrides in a retained context."));
         return diagnostics.ToImmutable();
@@ -80,7 +93,7 @@ public static class RtfCodec
         ArgumentNullException.ThrowIfNull(output);
         if (!output.CanWrite) throw new ArgumentException("The stream must be writable.", nameof(output));
         cancellationToken.ThrowIfCancellationRequested();
-        var diagnostics = Assess(snapshot);
+        var diagnostics = Assess(snapshot, cancellationToken);
         if (!diagnostics.IsEmpty) throw new RtfFidelityException(diagnostics);
         return new RtfProjectionWriter(snapshot, output, semantic: true).WriteAsync(cancellationToken);
     }

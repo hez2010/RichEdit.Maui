@@ -56,14 +56,16 @@ internal sealed record RtfRevisionContext(RichDocumentSnapshot Content, Immutabl
         }
     }
 
-    internal static RichDocumentSnapshot Before(RichDocumentSnapshot after, RichRevisionDelta delta) => new(after.Body,
-        Restore(after.Nodes, delta.Nodes), new(Restore(after.Styles.Definitions, delta.Styles).Values),
+    internal static RichDocumentSnapshot Before(RichDocumentSnapshot after, RichRevisionDelta delta, bool validate = true) => new(after.Body,
+        Restore(after.Nodes, delta.Nodes), delta.Styles.IsEmpty ? after.Styles : new(Restore(after.Styles.Definitions, delta.Styles).Values),
+        validate: validate,
         assets: Restore(after.Assets, delta.Assets), bookmarks: Restore(after.Bookmarks, delta.Bookmarks), comments: Restore(after.Comments, delta.Comments),
         defaultCharacter: delta.DefaultCharacter?.Before ?? after.DefaultCharacter, defaultParagraph: delta.DefaultParagraph?.Before ?? after.DefaultParagraph);
 
     private static ImmutableDictionary<TKey, TValue> Restore<TKey, TValue>(ImmutableDictionary<TKey, TValue> current,
         ImmutableDictionary<TKey, RichRevisionValue<TValue>> changes) where TKey : notnull where TValue : class
     {
+        if (changes.IsEmpty) return current;
         var result = current.ToBuilder();
         foreach (var pair in changes)
             if (pair.Value.Before is { } before) result[pair.Key] = before;

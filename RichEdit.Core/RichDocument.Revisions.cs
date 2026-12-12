@@ -64,11 +64,7 @@ public sealed partial class RichDocumentSnapshot
         var edit = new RichDocumentEdit(this, next);
         try
         {
-            while (!edit.Snapshot.Revisions.IsEmpty)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                edit.RejectRevision(edit.Snapshot.Revisions.Values.MinBy(revision => revision.Id)!.Info.Group);
-            }
+            edit.RejectAllRevisions(cancellationToken);
             var plan = edit.Finish();
             return new(this, plan.Snapshot, mode, plan.Map);
         }
