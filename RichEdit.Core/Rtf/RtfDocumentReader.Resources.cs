@@ -57,9 +57,10 @@ internal sealed partial class RtfDocumentReader
                 throw Error("A retained picture identity is reused for different bytes");
         }
         if (child.ResourceOnly) return;
-        if (_state.Destination == "fldrslt" && _state.Capture is { } result)
+        if (_state.Capture is { } result)
         {
-            Report("field-result-object", "A picture inside a field result was retained as an unused resource with a text fallback.");
+            Report(_state.Destination == "fldrslt" ? "field-result-object" : "captured-picture",
+                "An embedded picture was retained as an unused resource with a text fallback.");
             result.Append(picture.Alt ?? "\uFFFC");
             return;
         }

@@ -628,4 +628,15 @@ public sealed class RtfCodecTests
         });
         Assert.Equal(Shape(source), Shape(await RoundTrip(source)));
     }
+
+    [Fact]
+    public async Task CommentPicturesStayOutOfBodyText()
+    {
+        const string rtf = @"{\rtf1 a{\*\annotation note{\pict\pngblip\picwgoal20\pichgoal20 01}end}b}";
+        using var input = new MemoryStream(Encoding.ASCII.GetBytes(rtf));
+        var result = await RtfCodec.ReadAsync(input, cancellationToken: TestContext.Current.CancellationToken);
+        Assert.Equal("ab", result.Snapshot.ProjectText().Text.ToString());
+        Assert.Equal("note\uFFFCend", Assert.Single(result.Snapshot.Comments.Values).Text);
+        Assert.NotEmpty(result.Diagnostics);
+    }
 }
