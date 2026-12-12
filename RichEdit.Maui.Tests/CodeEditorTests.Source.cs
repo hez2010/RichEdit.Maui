@@ -190,4 +190,16 @@ public partial class CodeEditorTests
         fixture.Editor.Undo();
         Assert.Equal(source, fixture.Editor.Document.Text);
     });
+
+    [Fact]
+    public Task ReturningToTheSameSourceRejectsWorkForAnEarlierCaret() => WindowsTestHost.RunAsync(() =>
+    {
+        var source = new CodeDocument("abc");
+        var editor = new CodeEditor { Document = source };
+        var generation = editor.SelectionGeneration;
+        editor.Document = new("xyz");
+        editor.SelectedRange = new(3, 0);
+        editor.Document = source;
+        Assert.False(editor.TryApplyEdits(source.Revision, [], expectedSelectionGeneration: generation));
+    });
 }

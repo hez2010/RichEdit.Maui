@@ -81,6 +81,8 @@ public sealed class TextDocument
     private TextSnapshot _snapshot;
     private readonly DocumentAccess _access = new();
     private long _nextState;
+    private long _selectionGeneration;
+    internal long NextSelectionGeneration() => checked(++_selectionGeneration);
     private long _state;
     private long _savedState;
     private readonly List<WeakReference<TextEditorSession>> _sessions = [];

@@ -16,6 +16,7 @@ public sealed partial class RichEditorSession : IDisposable
         Document = document;
         _selection = document.CurrentSnapshot.FirstSelection();
         document.Attach(this);
+        SelectionGeneration = document.NextSelectionGeneration();
     }
     /// <summary>Gets the shared rich document.</summary>
     public RichDocument Document { get; }
@@ -84,7 +85,7 @@ public sealed partial class RichEditorSession : IDisposable
             if (_selection == value) return;
             _selection = value;
             _typingFormat = new();
-            SelectionGeneration++;
+            SelectionGeneration = Document.NextSelectionGeneration();
             Document.Plan(() => { NotifySelection(); return 0; });
         }
     }
@@ -159,7 +160,7 @@ public sealed partial class RichEditorSession : IDisposable
     internal void Synchronize(RichDocumentChangedEventArgs change, RichSelection? requested)
     {
         _selection = requested ?? RichDocument.MapSelection(_selection, change.Map, change.After);
-        SelectionGeneration++;
+        SelectionGeneration = Document.NextSelectionGeneration();
     }
     internal void Publish(RichDocumentChangedEventArgs change)
     {

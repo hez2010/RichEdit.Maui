@@ -47,6 +47,8 @@ public sealed partial class RichDocument
     private long _nextNode;
     private long _nextRevision;
     private long _nextState;
+    private long _selectionGeneration;
+    internal long NextSelectionGeneration() => checked(++_selectionGeneration);
     private long _state;
     private long _savedState;
     private readonly List<WeakReference<RichEditorSession>> _sessions = [];

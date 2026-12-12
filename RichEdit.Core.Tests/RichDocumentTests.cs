@@ -218,4 +218,14 @@ public class RichDocumentTests
         worker.Join();
         Assert.Null(failure);
     }
+
+    [Fact]
+    public void RecreatedSessionRejectsAnEarlierSessionsSelection()
+    {
+        var document = new RichDocument();
+        using var first = document.CreateSession();
+        using var second = document.CreateSession();
+        Assert.Equal(TextEditRejection.StaleSelection,
+            second.Edit(_ => throw new Exception(), expectedSelectionGeneration: first.SelectionGeneration).Rejection);
+    }
 }

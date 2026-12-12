@@ -12,6 +12,7 @@ public sealed class TextEditorSession : IDisposable
         Document = document;
         InputRules = new(document.VerifyAccess);
         document.Attach(this);
+        SelectionGeneration = document.NextSelectionGeneration();
     }
     internal Guid Identity { get; } = Guid.NewGuid();
     /// <summary>Gets the shared source document.</summary>
@@ -42,7 +43,7 @@ public sealed class TextEditorSession : IDisposable
                 return;
             _selections = value;
             Document.BreakTypingGroup();
-            SelectionGeneration++;
+            SelectionGeneration = Document.NextSelectionGeneration();
             Document.Plan(() => { NotifyHandlers(SelectionChanged); return 0; });
         }
     }
@@ -168,7 +169,7 @@ public sealed class TextEditorSession : IDisposable
             _selections = mapped;
             bool AtEnd(int position) => change.After.GetLine(change.After.GetPosition(position).Line).Span.End == position;
         }
-        SelectionGeneration++;
+        SelectionGeneration = Document.NextSelectionGeneration();
     }
     internal void Publish(TextDocumentChangedEventArgs change)
     {
