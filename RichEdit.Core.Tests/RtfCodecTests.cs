@@ -614,4 +614,18 @@ public sealed class RtfCodecTests
             return $"{node.GetType().Name}({detail})[" + string.Join('|', RichDocumentSnapshot.Children(node).Select(Visit)) + "]";
         }
     }
+
+    [Fact]
+    public async Task ListsAndTablesKeepTheirOwnFollowingBlocks()
+    {
+        var source = RichDocumentSnapshot.Build(edit =>
+        {
+            var list = edit.WrapInList(edit.Body, 0, 1);
+            var item = edit.Snapshot.Get<RichList>(list).Items.Single();
+            edit.InsertTable(item, 1, 1, [new(1000)]);
+            edit.InsertParagraph(edit.Body, 1, "outside");
+            edit.InsertTable(edit.Body, 0, 1, [new(1200)]);
+        });
+        Assert.Equal(Shape(source), Shape(await RoundTrip(source)));
+    }
 }

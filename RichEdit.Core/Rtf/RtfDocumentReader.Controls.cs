@@ -348,6 +348,8 @@ internal sealed partial class RtfDocumentReader
     private void EndGroup(State child)
     {
         if (!child.OwnDestination) return;
+        if (child.Destination is "relistbegin" or "relistitem" or "relistend")
+            CloseTables(_state.InTable ? Math.Max(1, _state.TableLevel) : 0);
         switch (child.Destination)
         {
             case "leveltext":
