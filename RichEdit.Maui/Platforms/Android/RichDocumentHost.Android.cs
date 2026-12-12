@@ -227,7 +227,8 @@ internal sealed class RichDocumentHost : Android.Widget.ScrollView
                         var background = new RichCellDrawable(Resources?.DisplayMetrics?.Density ?? 1);
                         frame.Background = background; _cellBackgrounds.Add(cell.Id, background);
                     }
-                    ReconcileChildren(frame, new (NativeView, ViewGroup.LayoutParams)[] { (Container(cell.Id, scopes), new Android.Widget.FrameLayout.LayoutParams(LayoutParams.MatchParent, LayoutParams.WrapContent)) });
+                    ReconcileChildren(frame, new (NativeView, ViewGroup.LayoutParams)[] { (Container(cell.Id, scopes), new Android.Widget.FrameLayout.LayoutParams(LayoutParams.MatchParent, LayoutParams.WrapContent)
+                    { Gravity = CellGravity(cell.Format.VerticalAlignment) }) });
                     var parameters = new NativeGrid.LayoutParams(NativeGrid.InvokeSpec(row, cell.RowSpan, NativeGrid.Fill),
                         NativeGrid.InvokeSpec(cell.Column, cell.ColumnSpan, NativeGrid.Fill))
                     { Width = Pixels(table.Columns.Skip(cell.Column).Take(cell.ColumnSpan).Sum(width => width.Points)), Height = LayoutParams.WrapContent };
@@ -323,6 +324,13 @@ internal sealed class RichDocumentHost : Android.Widget.ScrollView
         surface.Handler = null;
         surface.Document = new RichTextDocument();
     }
+    private static GravityFlags CellGravity(RichCellVerticalAlignment alignment) => alignment switch
+    {
+        RichCellVerticalAlignment.Center => GravityFlags.CenterVertical,
+        RichCellVerticalAlignment.Bottom => GravityFlags.Bottom,
+        _ => GravityFlags.Top,
+    };
+
     private void PaintCellSelection()
     {
         var selected = new HashSet<RichNodeId>();
@@ -351,8 +359,7 @@ internal sealed class RichDocumentHost : Android.Widget.ScrollView
                 frame.SetPadding(Pixels(format.Padding.Left.Points), Pixels(format.Padding.Top.Points), Pixels(format.Padding.Right.Points), Pixels(format.Padding.Bottom.Points));
                 if (frame.GetChildAt(0)?.LayoutParameters is Android.Widget.FrameLayout.LayoutParams parameters)
                 {
-                    parameters.Gravity = format.VerticalAlignment switch
-                    { RichCellVerticalAlignment.Center => GravityFlags.CenterVertical, RichCellVerticalAlignment.Bottom => GravityFlags.Bottom, _ => GravityFlags.Top };
+                    parameters.Gravity = CellGravity(format.VerticalAlignment);
                     frame.GetChildAt(0)!.LayoutParameters = parameters;
                 }
             }
