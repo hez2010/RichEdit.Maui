@@ -15,21 +15,25 @@ public partial class RichEditorHandler
         // The common tab-free source needs no paragraph descriptors or JNI
         // substring calls. Clear existing stops once, then inspect bounded text.
         RemoveIntersectingParagraphSpans<TabStopSpanStandard>(text, first, last);
-        var source = buffer.GetText(new(first, last - first));
-        if (source.AsSpan().IndexOf('\t') < 0) return;
-        for (var start = 0; start < source.Length;)
+        var position = first;
+        var scannedUntil = first;
+        foreach (var chunk in buffer.GetChunks(new(first, last - first)))
         {
-            var end = GetParagraphEnd(source, start);
-            if (source.AsSpan(start, end - start).IndexOf('\t') >= 0) ApplySourceTabStops(text, first + start, first + end);
-            if (end <= start) break;
-            start = end;
+            var span = chunk.Span;
+            var offset = Math.Max(0, scannedUntil - position);
+            while (offset < span.Length && span[offset..].IndexOf('\t') is var tab && tab >= 0)
+            {
+                var line = buffer.GetLine(buffer.GetPosition(position + offset + tab).Line);
+                scannedUntil = line.Span.End + line.LineBreakLength;
+                ApplySourceTabStops(text, line.Span.Start, scannedUntil, buffer.GetText(line.Span));
+                offset = scannedUntil - position;
+            }
+            position += span.Length;
         }
     }
 
-    private void ApplySourceTabStops(ISpannable text, int start, int end)
+    private void ApplySourceTabStops(ISpannable text, int start, int end, string value)
     {
-        var value = Java.Lang.ICharSequenceExtensions.SubSequence(text, start, end) ?? "";
-        if (!value.Contains('\t')) return;
         // MeasureText rounds each measurement up to a pixel. GetRunAdvance
         // preserves fractional glyph metrics, including linear/subpixel text.
         var advance = PlatformView.Paint!.GetRunAdvance(" ", 0, 1, 0, 1, false, 1);
@@ -46,16 +50,16 @@ public partial class RichEditorHandler
             for (var stop = 1; stop * interval <= Math.Max(1, width) + interval; stop++) AddStop(stop * interval);
             return;
         }
-        var stops = new HashSet<int>();
-        for (var offset = value.IndexOf('\t'); offset >= 0; offset = value.IndexOf('\t', offset + 1))
+        var segment = 0;
+        double stopPosition = 0;
+        for (var offset = value.IndexOf('\t'); offset >= 0; offset = value.IndexOf('\t', segment))
         {
-            // Native shaping measures the bounded prefix, including earlier tab
-            // spans, styled text, bidi runs, and inline reservations. An unwrapped
-            // line needs only the stops actually reached by its authored tabs.
-            var width = Android.Text.Layout.GetDesiredWidth(text, start, start + offset, PlatformView.Paint!);
-            var next = (Math.Floor((width + 0.001) / interval) + 1) * interval;
-            var pixels = checked((int)next);
-            if (stops.Add(pixels)) AddStop(pixels);
+            // Each tab ends a shaping run and places the pen on an integral grid stop.
+            var advanceToTab = offset == segment ? 0 :
+                Android.Text.Layout.GetDesiredWidth(text, start + segment, start + offset, PlatformView.Paint!);
+            stopPosition += (Math.Floor((advanceToTab + 0.001) / interval) + 1) * interval;
+            AddStop(stopPosition);
+            segment = offset + 1;
         }
         void AddStop(double pixels) => text.SetSpan(new TabStopSpanStandard(checked((int)pixels)), start, end, SpanTypes.Paragraph);
     }
