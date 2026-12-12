@@ -81,4 +81,25 @@ public sealed class PositionMapTests
         var map = new PositionMap(int.MaxValue, [new(new(0, 1), 1)]);
         Assert.Equal(int.MaxValue, map.Map(int.MaxValue));
     }
+
+    [Fact]
+    public void BatchAndSequentialSelectionMapsAgreeWithIndividualBoundaries()
+    {
+        var selections = new TextSelectionSet([new(0, 0), new(5, 2), new(7, 7), new(9, 11)], 1);
+        foreach (var map in new[]
+        {
+            new PositionMap(12, [new(new(9, 0), 1), new(new(7, 2), 3), new(new(3, 2), 1), new(new(0, 0), 2)]),
+            new PositionMap(12, [new(new(0, 3), 7), new(new(1, 3), 0), new(new(9, 0), 2)]),
+        })
+        {
+            var expected = new TextSelectionSet(selections.Select(item => item with
+            {
+                Anchor = map.Map(item.Anchor)!.Value,
+                Active = map.Map(item.Active)!.Value,
+            }), selections.PrimaryIndex);
+            var actual = map.Map(selections);
+            Assert.Equal(expected.ToArray(), actual.ToArray());
+            Assert.Equal(expected.Primary, actual.Primary);
+        }
+    }
 }

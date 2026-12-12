@@ -138,25 +138,20 @@ public sealed class TextInputRules
 
             var result = input;
             var applied = ImmutableArray.CreateBuilder<TextReplacement>();
-            var resulting = selections.ToArray();
             foreach (var edit in ordered.Reverse())
             {
                 var next = result.Replace(edit.Range, edit.Text);
                 if (ReferenceEquals(next, result)) continue;
                 result = next;
                 applied.Add(edit);
-                for (var i = 0; i < resulting.Length; i++)
-                    resulting[i] = resulting[i] with { Anchor = Map(resulting[i].Anchor, edit), Active = Map(resulting[i].Active, edit) };
             }
-            var selection = explicitSelections ?? new TextSelectionSet(resulting, selections.PrimaryIndex);
+            var selection = explicitSelections ?? (applied.Count == 0 ? selections :
+                new PositionMap(input.Length, applied.Select(edit => new PositionChange(edit.Range, edit.Text.Length))).Map(selections, result));
             selection.Validate(result);
             return new(result, selection, applied.ToImmutable());
         }
         finally { _planning = false; }
     }
-
-    private static int Map(int position, TextReplacement edit) => position < edit.Range.Start ? position :
-        position > edit.Range.End ? checked(position + edit.Text.Length - edit.Range.Length) : checked(edit.Range.Start + edit.Text.Length);
 
     private void VerifyIdle()
     {

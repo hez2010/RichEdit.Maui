@@ -84,10 +84,18 @@ public sealed class PositionMap
     {
         ArgumentNullException.ThrowIfNull(selections);
         selections.Validate(OldLength);
+        // A descending disjoint batch addresses the original coordinates. Walk it
+        // in source order alongside the already ordered selection endpoints.
+        var disjoint = selections.Count > 1;
+        for (var i = 1; disjoint && i < Changes.Length; i++)
+            disjoint = Changes[i].OldSpan.End <= Changes[i - 1].OldSpan.Start;
+        var index = Changes.Length - 1;
+        var shift = 0;
         return new(selections.Select(selection =>
         {
-            var anchor = Map(selection.Anchor)!.Value;
-            var active = Map(selection.Active)!.Value;
+            var start = Project(selection.Range.Start);
+            var end = selection.Range.IsEmpty ? start : Project(selection.Range.End);
+            var (anchor, active) = selection.IsReversed ? (end, start) : (start, end);
             return selection with
             {
                 Anchor = anchor, Active = active, PreferredVisualX = null,
@@ -95,6 +103,19 @@ public sealed class PositionMap
                 ActiveVirtualSpaces = Spaces(active, selection.ActiveVirtualSpaces),
             };
         }), selections.PrimaryIndex);
+
+        int Project(int position)
+        {
+            if (!disjoint) return Map(position)!.Value;
+            while (index >= 0 && Changes[index].OldSpan.End <= position)
+            {
+                var edit = Changes[index--];
+                shift += edit.NewLength - edit.OldSpan.Length;
+            }
+            return index >= 0 && Changes[index].OldSpan.Start <= position
+                ? Changes[index].OldSpan.Start + shift + Changes[index].NewLength
+                : position + shift;
+        }
 
         int Spaces(int position, int spaces) => spaces != 0 && after is not null &&
             after.GetLine(after.GetPosition(position).Line).Span.End == position ? spaces : 0;
