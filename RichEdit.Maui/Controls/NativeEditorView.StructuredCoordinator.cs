@@ -111,13 +111,13 @@ public partial class NativeEditorView
                 other.Composition.IsActive && !other.TryCompleteNativeComposition())
                 throw new InvalidOperationException("Complete marked input in the current surface before starting another composition.");
             coordinator.RememberStructuredInput(this);
+            coordinator.SetCompositionState(new(true, null));
             _compositionDocument = Document;
             _compositionPreviewDocument = new RichTextDocument(Document.CurrentSnapshot);
         }
         _composition = state;
         if (state.IsActive && !previous.IsActive)
         {
-            coordinator.SetCompositionState(new(true, null));
             if (coordinator.PrepareStructuredComposition())
             {
                 var composition = StructuredSession!.Composition!;

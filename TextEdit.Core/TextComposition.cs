@@ -162,6 +162,8 @@ public sealed class TextComposition : IDisposable
         _closed = true;
         _session.NotifyComposition();
     }
+    internal void Close() => _closed = true;
+
     private void VerifyOpen()
     {
         ObjectDisposedException.ThrowIf(_closed, this);

@@ -33,7 +33,6 @@ public partial class NativeEditorView
         if (StructuredInputCoordinator is not null) { SetScopedCompositionState(state); return; }
 
         var previous = _composition;
-        _composition = state;
         if (state.IsActive && !previous.IsActive)
         {
             if (SourceSession is { } session) session.BeginComposition();
@@ -42,6 +41,7 @@ public partial class NativeEditorView
             _compositionPreviewDocument = new RichTextDocument(Document.CurrentSnapshot);
             Document.BreakTypingUndoGroup();
         }
+        _composition = state;
         if (!state.IsActive && previous.IsActive)
         {
             CommitComposition();

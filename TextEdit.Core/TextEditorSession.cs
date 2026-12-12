@@ -60,11 +60,17 @@ public sealed class TextEditorSession : IDisposable
         VerifyIdle();
         if (IsReadOnly || Document.ComposingSession is not null)
             throw new InvalidOperationException("Composition requires an editable view and an available document input lease.");
-        _composition = new(this);
+        var composition = _composition = new(this);
         Document.BreakTypingGroup();
         Document.ComposingSession = this;
-        NotifyComposition();
-        return _composition;
+        try { NotifyComposition(); }
+        catch
+        {
+            EndComposition(composition);
+            composition.Close();
+            throw;
+        }
+        return composition;
     }
 
     internal void EndComposition(TextComposition composition)

@@ -116,4 +116,18 @@ public sealed class TextCompositionTests
         Assert.Equal(2, view.Selections.Count);
         Assert.False(document.CanUndo);
     }
+
+    [Fact]
+    public void FailedBeginReleasesTheLeaseAndInvalidatesEscapedComposition()
+    {
+        var document = new TextDocument();
+        using var session = document.CreateSession();
+        TextComposition? captured = null;
+        session.CompositionChanged += (_, _) => { captured = session.Composition; throw new InvalidOperationException(); };
+        Assert.Throws<AggregateException>(() => session.BeginComposition());
+        Assert.Null(session.Composition);
+        Assert.Throws<ObjectDisposedException>(() => captured!.Commit());
+        using var peer = document.CreateSession();
+        using var composition = peer.BeginComposition();
+    }
 }

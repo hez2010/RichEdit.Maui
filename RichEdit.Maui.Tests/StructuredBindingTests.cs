@@ -339,4 +339,15 @@ public sealed class StructuredBindingTests
         Assert.Equal("abc", editor.Document.CurrentSnapshot.ProjectText().Text.ToString());
         Assert.False(editor.Document.CanUndo);
     });
+
+    [Fact]
+    public Task NativeCompositionCannotStartWhileAnotherSessionOwnsInput() => WindowsTestHost.RunAsync(() =>
+    {
+        var editor = new RichEditor();
+        using var peer = editor.Document.CreateSession();
+        using var composition = peer.BeginComposition();
+        Assert.Throws<InvalidOperationException>(() => editor.NativeView.SetCompositionState(new(true, null)));
+        Assert.False(editor.NativeView.Composition.IsActive);
+        Assert.Null(editor.Session.Composition);
+    });
 }

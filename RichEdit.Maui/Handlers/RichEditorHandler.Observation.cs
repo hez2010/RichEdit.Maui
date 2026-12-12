@@ -26,7 +26,8 @@ public partial class RichEditorHandler
         _compositionOperationDepth++;
         if (startsComposition || VirtualView.Composition.IsActive)
         {
-            VirtualView.SetCompositionState(new(true, null));
+            try { VirtualView.SetCompositionState(new(true, null)); }
+            catch { _compositionOperationDepth--; throw; }
             PrepareStructuredComposition();
         }
     }
