@@ -177,4 +177,19 @@ public sealed class StructuredTableSelectionTests
             window.AppWindow.Hide();
         }
     });
+
+    [Fact]
+    public Task ForwardNavigationStartsAfterTheLastSelectedOwner() => WindowsTestHost.RunAsync(() =>
+    {
+        RichNodeId table = default;
+        var snapshot = RichDocumentSnapshot.Build(edit =>
+        {
+            table = edit.InsertTable(edit.Body, 1, 2, new RichLength[] { new(700), new(700) });
+            edit.MergeCells(new(table, 0, 1, 2, 1));
+        });
+        var editor = new RichEditor { Document = new(snapshot), Selection = new RichCellSelection(table, 0, 0, 2, 2) };
+        Assert.False(editor.MoveToAdjacentCell(true, false));
+        Assert.True(editor.MoveToAdjacentCell(true, true));
+        Assert.Equal(3, editor.Document.CurrentSnapshot.GetTableGrid(table).Rows);
+    });
 }

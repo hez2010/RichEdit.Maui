@@ -17,7 +17,17 @@ public partial class NativeEditorView
         {
             var grid = snapshot.GetTableGrid(selected.Table);
             var extent = grid.Expand(selected);
-            cellId = forward ? grid[extent.Row + extent.RowCount - 1, extent.Column + extent.ColumnCount - 1] : grid[extent.Row, extent.Column];
+            cellId = grid[extent.Row, extent.Column];
+            if (forward)
+            {
+                for (var row = extent.Row; row < extent.Row + extent.RowCount; row++)
+                    for (var column = extent.Column; column < extent.Column + extent.ColumnCount; column++)
+                    {
+                        var candidate = grid.GetExtent(grid[row, column]);
+                        if (candidate.Row == row && candidate.Column == column)
+                            cellId = grid[row, column];
+                    }
+            }
             tableId = selected.Table;
         }
         else
