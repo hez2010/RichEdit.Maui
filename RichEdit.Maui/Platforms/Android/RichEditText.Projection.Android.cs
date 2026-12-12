@@ -384,10 +384,10 @@ public partial class RichEditText
                 return false;
 
             var editor = handler.VirtualView;
-            var range = editor.SelectedRange;
+            var range = editor.InputSelection.Range;
             var start = range.Start;
             var end = range.End;
-            var text = editor.InputSnapshot.Text;
+            var text = editor.InputSnapshot.TextBuffer;
             if (codePoints)
             {
                 for (var i = 0; i < beforeLength && start > 0; i++)
