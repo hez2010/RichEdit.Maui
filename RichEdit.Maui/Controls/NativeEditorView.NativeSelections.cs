@@ -29,14 +29,16 @@ public partial class NativeEditorView
             primaryChange = new(primaryRange, inserted);
         else if (primaryRange.IsEmpty && before.Length > native.Length)
         {
-            var backward = new TextSpan(PreviousTextElement(before.TextBuffer, primary.Active),
-                primary.Active - PreviousTextElement(before.TextBuffer, primary.Active));
+            var backwardStart = PreviousTextElement(before.TextBuffer, primary.Active);
+            var backward = new TextSpan(backwardStart, primary.Active - backwardStart);
             var forward = new TextSpan(primary.Active, primary.Active == before.Length ? 0 :
                 NextTextElementLength(before.TextBuffer, primary.Active));
-            if (TryGetNativeReplacement(before, native, backward, out var backwardText) && backwardText.Length == 0)
-                primaryChange = new(backward, "");
-            else if (TryGetNativeReplacement(before, native, forward, out var forwardText) && forwardText.Length == 0)
-                primaryChange = new(forward, "");
+            var first = nativeSelection.Active == primary.Active ? forward : backward;
+            var second = first == forward ? backward : forward;
+            if (TryGetNativeReplacement(before, native, first, out var firstText) && firstText.Length == 0)
+                primaryChange = new(first, "");
+            else if (TryGetNativeReplacement(before, native, second, out var secondText) && secondText.Length == 0)
+                primaryChange = new(second, "");
         }
         if (primaryChange is null)
             return null;

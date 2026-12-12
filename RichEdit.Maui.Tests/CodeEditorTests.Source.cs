@@ -166,4 +166,15 @@ public partial class CodeEditorTests
         Assert.Equal("x?", second.Text);
         Assert.Equal("12345", first.Text);
     });
+
+    [Fact]
+    public Task DeleteBetweenIdenticalLettersAlsoDeletesForwardAtPeers() => WindowsTestHost.RunAsync(() =>
+    {
+        using var fixture = new CodeEditorFixture("aaBC");
+        var editor = fixture.Editor;
+        editor.Selections = new((TextSelection[])[new(1, 1), new(3, 3)]);
+        fixture.Handler.PlatformView.Document.Selection.Delete(TextRangeUnit.Character, 1);
+        Assert.Equal("aB", editor.Document.Text);
+        Assert.Equal(1, editor.Selections.Primary.Active);
+    });
 }
