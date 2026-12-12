@@ -177,4 +177,17 @@ public partial class CodeEditorTests
         Assert.Equal("aB", editor.Document.Text);
         Assert.Equal(1, editor.Selections.Primary.Active);
     });
+
+    [Theory]
+    [InlineData("a\r\n\nb", 3, "a\nb")]
+    [InlineData("a\n\r\nb", 2, "a\r\nb")]
+    public Task BackspacePreservesTheUnselectedLineEnding(string source, int caret, string expected) => WindowsTestHost.RunAsync(() =>
+    {
+        using var fixture = new CodeEditorFixture(source);
+        fixture.Editor.SelectedRange = new(caret, 0);
+        fixture.Handler.PlatformView.Document.Selection.Delete(TextRangeUnit.Character, -1);
+        Assert.Equal(expected, fixture.Editor.Document.Text);
+        fixture.Editor.Undo();
+        Assert.Equal(source, fixture.Editor.Document.Text);
+    });
 }

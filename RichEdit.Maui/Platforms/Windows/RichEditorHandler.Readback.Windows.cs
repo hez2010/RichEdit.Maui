@@ -313,9 +313,12 @@ public partial class RichEditorHandler
         {
             var raw = ReadNativeStoryText(PlatformView.Document);
             var nativeLength = raw.EndsWith('\r') ? raw.Length - 1 : raw.Length;
-            var change = FindNativeSourceReplacement(previous.TextBuffer, raw, NativeProjection.ToDisplay(VirtualView.SelectedRange));
             selectionStart = Math.Clamp(nativeSelectionStart, 0, nativeLength);
             selectionEnd = Math.Clamp(nativeSelectionEnd, selectionStart, nativeLength);
+            var hint = NativeProjection.ToDisplay(VirtualView.SelectedRange);
+            if (hint.IsEmpty && selectionStart == selectionEnd && nativeLength < previous.Length)
+                hint = new(selectionStart, previous.Length - nativeLength);
+            var change = FindNativeSourceReplacement(previous.TextBuffer, raw, hint);
             replacement = change.Range;
             document = change.Range.IsEmpty && change.Text.Length == 0 ? previous :
                 previous.Replace(change.Range.Start..change.Range.End, change.Text, _nativeTypingFormat);
