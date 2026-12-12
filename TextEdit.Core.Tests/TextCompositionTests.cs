@@ -101,4 +101,19 @@ public sealed class TextCompositionTests
         Assert.Equal("aa bb", document.Text);
         Assert.Equal(2, view.Selections.Count);
     }
+
+    [Fact]
+    public void ErasingMarkedTextDoesNotDeleteSecondarySelections()
+    {
+        var document = new TextDocument("ab cd");
+        using var view = document.CreateSession();
+        view.Selections = new([new(0, 0), new(3, 5)]);
+        using var composition = view.BeginComposition();
+        composition.Update(edit => edit.Insert(0, "x"), new(1, 1));
+        composition.Update(edit => edit.Delete(new(0, 1)), new(0, 0));
+        composition.Commit();
+        Assert.Equal("ab cd", document.Text);
+        Assert.Equal(2, view.Selections.Count);
+        Assert.False(document.CanUndo);
+    }
 }

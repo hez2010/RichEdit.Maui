@@ -85,6 +85,8 @@ public sealed class TextComposition : IDisposable
 
     private (ImmutableArray<TextChange> Changes, TextSelectionSet Selections) PlanCompletion()
     {
+        if (_changes.Count != 0 && Snapshot.ContentEquals(_before))
+            return ([], _beforeSelections);
         var changes = _changes.ToList();
         var selections = _changes.Count == 0
             ? new TextSelectionSet(_beforeSelections.Select(item => item.Id == Selection.Id ? Selection : item), _beforeSelections.PrimaryIndex)
