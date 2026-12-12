@@ -107,9 +107,13 @@ internal sealed class RichRevisionDelta
             if (style.BasedOn is { } based && other.Styles.ContainsKey(based) || style.NextStyle is { } next && other.Styles.ContainsKey(next)) return true;
         foreach (var range in Bookmarks.Values.SelectMany(value => new[] { value.Before?.Range, value.After?.Range })
             .Concat(Comments.Values.SelectMany(value => new[] { value.Before?.Range, value.After?.Range })).OfType<RichTextSelection>())
-            if (other.Nodes.ContainsKey(range.Anchor.Paragraph) || other.Nodes.ContainsKey(range.Active.Paragraph)) return true;
+            if (other.ChangesParagraph(range.Anchor.Paragraph) || other.ChangesParagraph(range.Active.Paragraph)) return true;
         return false;
     }
+
+    private bool ChangesParagraph(RichNodeId paragraph) => Nodes.ContainsKey(paragraph) ||
+        Nodes.Values.Any(value => value.Before is RichInline before && before.Parent == paragraph ||
+            value.After is RichInline after && after.Parent == paragraph);
 
     private static ImmutableDictionary<TKey, RichRevisionValue<TValue>> Difference<TKey, TValue>(
         ImmutableDictionary<TKey, TValue> before, ImmutableDictionary<TKey, TValue> after, Func<TValue, TValue, bool>? same = null)

@@ -141,4 +141,20 @@ public class RtfRevisionTests
         using var stream = new MemoryStream(Encoding.ASCII.GetBytes(rtf));
         return (await RtfCodec.ReadAsync(stream, new() { RequireLossless = true }, TestContext.Current.CancellationToken)).Snapshot;
     }
+
+    [Fact]
+    public async Task AcceptingACommentOnInsertedTextIncludesTheInsertion()
+    {
+        var document = RichDocument.FromPlainText("a");
+        var point = new RichTextPoint(document.CurrentSnapshot.Body, new(2), 1);
+        document.Edit(edit => edit.ReplaceText(point, 0, "bc"), new(Revision: new("Writer")));
+        var reviewer = new RichRevisionInfo("Reviewer");
+        void Comment(RichDocumentEdit edit) => edit.AddComment(new(point, point with { Offset = 3 }), "bc");
+        Assert.Throws<InvalidOperationException>(() => document.Edit(Comment));
+        document.Edit(Comment, new(Revision: reviewer));
+        var loaded = new RichDocument(await Load(await Save(document.CurrentSnapshot)));
+        loaded.Edit(edit => edit.AcceptRevision(reviewer.Group));
+        Assert.Empty(loaded.CurrentSnapshot.Revisions);
+        Assert.NotNull(Assert.Single((await Load(await Save(loaded.CurrentSnapshot))).Comments.Values).Range);
+    }
 }
