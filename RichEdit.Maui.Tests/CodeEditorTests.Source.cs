@@ -202,4 +202,20 @@ public partial class CodeEditorTests
         editor.Document = source;
         Assert.False(editor.TryApplyEdits(source.Revision, [], expectedSelectionGeneration: generation));
     });
+
+    [Theory]
+    [InlineData("a\r", 2, "\n", "a\r\r\n", 4)]
+    [InlineData("a\n", 1, "\r", "a\r\n\n", 3)]
+    public Task InsertedBreakDoesNotAbsorbItsNeighbor(string text, int caret, string ending, string expected, int after) =>
+        WindowsTestHost.RunAsync(() =>
+        {
+            var editor = new CodeEditor { Document = new(text), NewLine = ending, SelectedRange = new(caret, 0) };
+            var restored = editor.TextView.RestoreNativeSource(RichTextDocumentSnapshot.FromPlainText("a\n\n"),
+                new(caret + 1, caret + 1), new(caret, 0));
+            Assert.Equal(expected, restored.Snapshot.Text);
+            Assert.Equal(after, restored.Selection.Active);
+            editor.InsertNewLine();
+            Assert.Equal(expected, editor.Document.Text);
+            Assert.Equal(3, editor.LineCount);
+        });
 }

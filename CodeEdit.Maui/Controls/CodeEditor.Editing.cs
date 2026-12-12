@@ -70,7 +70,7 @@ public sealed partial class CodeEditor
         if (IsReadOnly)
             return;
 
-        TextView.ReplaceSourceSelections(Selections.Select(selection => NewLine + (AutoIndent ? GetIndentation(selection.Range.Start) : string.Empty)).ToArray());
+        TextView.ReplaceSourceSelections(Selections.Select(selection => TextView.SourceLineBreak(selection.Range) + (AutoIndent ? GetIndentation(selection.Range.Start) : string.Empty)).ToArray());
     }
 
     /// <summary>Adds or removes the line-comment prefix after leading whitespace on selected nonempty lines.</summary>

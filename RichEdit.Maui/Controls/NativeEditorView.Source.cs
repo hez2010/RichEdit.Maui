@@ -40,6 +40,19 @@ public partial class NativeEditorView
                 Selections.Select(_ => args.Text).ToArray());
     }
 
+    internal string SourceLineBreak(TextSpan range) => PreserveLineBoundaries(Document.CurrentSnapshot.TextBuffer, range, SourceNewLine);
+
+    // A new LF next to a lone CR (or the reverse) must still display as a separate line.
+    private static string PreserveLineBoundaries(TextSnapshot source, TextSpan range, string inserted)
+    {
+        var leftCr = range.Start > 0 && source[range.Start - 1] == '\r';
+        var rightLf = range.End < source.Length && source[range.End] == '\n';
+        if (inserted.Length == 0) return leftCr && rightLf ? "\n" : "";
+        if (leftCr && inserted[0] == '\n') inserted = "\r" + inserted;
+        if (rightLf && inserted[^1] == '\r') inserted += "\n";
+        return inserted;
+    }
+
     internal sealed record SourceReadback(RichTextDocumentSnapshot Snapshot, TextSelectionState Selection, LfTextProjection Projection);
 
     internal SourceReadback RestoreNativeSource(
@@ -64,9 +77,7 @@ public partial class NativeEditorView
                 // context and report the smallest actual source replacement.
                 var changed = new TextSpan(displayRange.Start + difference.Value.Before.Start, difference.Value.Before.Length);
                 var replacementText = inserted.GetText(difference.Value.After);
-                var updated = projection.Source.Replace(projection.ToSource(changed), replacementText.Replace("\n", SourceNewLine, StringComparison.Ordinal));
-                var mapped = new LfTextProjection(updated, native.TextBuffer);
-                return new(RichTextDocumentSnapshot.CreateSourceProjection(updated), new(mapped.ToSource(selection.Anchor), mapped.ToSource(selection.Active)), mapped);
+                return Restore(changed, replacementText);
             }
         }
         var text = projection.Display.ToString();
@@ -84,9 +95,16 @@ public partial class NativeEditorView
             range = new(prefix, text.Length - prefix - suffix);
             replacement = native.Text.Substring(prefix, native.Length - prefix - suffix);
         }
-        var raw = projection.Source.Replace(projection.ToSource(range), replacement.Replace("\n", SourceNewLine, StringComparison.Ordinal));
-        var after = new LfTextProjection(raw, native.TextBuffer);
-        return new(RichTextDocumentSnapshot.CreateSourceProjection(raw), new(after.ToSource(selection.Anchor), after.ToSource(selection.Active)), after);
+        return Restore(range, replacement);
+
+        SourceReadback Restore(TextSpan displayRange, string value)
+        {
+            var target = projection.ToSource(displayRange);
+            var inserted = PreserveLineBoundaries(projection.Source, target, value.Replace("\n", SourceNewLine, StringComparison.Ordinal));
+            var updated = projection.Source.Replace(target, inserted);
+            var mapped = new LfTextProjection(updated, native.TextBuffer);
+            return new(RichTextDocumentSnapshot.CreateSourceProjection(updated), new(mapped.ToSource(selection.Anchor), mapped.ToSource(selection.Active)), mapped);
+        }
     }
 
     internal void VerifySourceAttachment(TextDocument source)
