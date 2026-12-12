@@ -64,27 +64,9 @@ public sealed partial class RichDocumentEdit
         if (normalized.Count != selections.Count || fragments.Count != normalized.Count)
             throw new ArgumentException("Supply one fragment per normalized selection.", nameof(fragments));
         foreach (var fragment in fragments) ArgumentNullException.ThrowIfNull(fragment);
-        var result = new RichTextSelectionItem[normalized.Count];
-        for (var index = normalized.Count - 1; index >= 0; index--)
-        {
-            var before = _maps.Count;
-            var selected = ReplaceSelection(normalized[index].Selection, fragments[index]);
-            // A multi-caret set consists of text points. Keep an insertion point
-            // after a pasted terminal block within its existing text container.
-            if (selected is RichBoundarySelection boundary)
-            {
-                var paragraph = InsertParagraph(boundary);
-                selected = new RichTextSelection(new(_body, paragraph, 0), new(_body, paragraph, 0));
-            }
-            var map = new RichAddressMap(_maps.Skip(before));
-            for (var mapped = index + 1; mapped < result.Length; mapped++)
-            {
-                var previous = result[mapped];
-                result[mapped] = previous with { Selection = new(map.Map(previous.Selection.Anchor)!.Value, map.Map(previous.Selection.Active)!.Value) };
-            }
-            result[index] = normalized[index] with { Selection = (RichTextSelection)selected, PreferredVisualX = null };
-        }
-        return new(Candidate(validate: false), result, normalized.PrimaryIndex);
+        var inline = fragments.All(fragment => fragment.Content.Get<RichStory>(fragment.Content.Body).Blocks is [var block] &&
+            fragment.Content.Nodes[block] is RichParagraph);
+        return ReplaceMany(normalized, inline, (range, index) => ReplaceSelection(range, fragments[index]));
     }
 
     private void CarryCharacterContext(RichNodeId sourceId, RichNodeId destinationId)

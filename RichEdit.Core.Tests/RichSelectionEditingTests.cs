@@ -192,4 +192,21 @@ public sealed class RichSelectionEditingTests
         Assert.Equal(0, selections.Primary.Selection.Active.Offset);
         Assert.Equal(selections, new(snapshot, selections));
     }
+
+    [Fact]
+    public void InlineBatchTracksReversedRangesAndResetsOffsetsPerParagraph()
+    {
+        var document = RichDocument.FromPlainText("abcdef\nghi");
+        var snapshot = document.CurrentSnapshot;
+        RichTextSelectionItem Range(int paragraph, int a, int b) => new(new(
+            new(snapshot.Body, new(paragraph), a), new(snapshot.Body, new(paragraph), b)));
+        var selection = new RichTextSelectionSet(snapshot, [Range(2, 2, 0), Range(2, 4, 4), Range(4, 2, 1)], 1);
+        using var view = document.CreateSession();
+        view.Selection = selection;
+        view.Edit(edit => edit.SetSelection(edit.ReplaceSelections(selection, ["x", "yy", "zz"])));
+        Assert.Equal("xcdyyef\ngzzi", document.CurrentSnapshot.ProjectText().Text.ToString());
+        var updated = Assert.IsType<RichTextSelectionSet>(view.Selection);
+        Assert.Equal([1, 5, 3], updated.Select(item => item.Selection.Active.Offset));
+        Assert.Equal(selection.Primary.Id, updated.Primary.Id);
+    }
 }

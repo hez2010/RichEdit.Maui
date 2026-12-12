@@ -111,18 +111,51 @@ public sealed partial class RichDocumentEdit
         var normalized = new RichTextSelectionSet(Candidate(validate: false), selections, selections.PrimaryIndex);
         if (normalized.Count != selections.Count || text.Count != normalized.Count) throw new ArgumentException("Supply one replacement per normalized selection.", nameof(text));
         foreach (var value in text) ArgumentNullException.ThrowIfNull(value);
+        var local = text.All(value => !value.AsSpan().ContainsAny('\r', '\n', '\u2028'));
+        return ReplaceMany(normalized, local, (range, index) => ReplaceSelection(range, text[index], typingFormat));
+    }
+
+    private RichTextSelectionSet ReplaceMany(RichTextSelectionSet normalized, bool inline,
+        Func<RichTextSelection, int, RichSelection> replace)
+    {
         var result = new RichTextSelectionItem[normalized.Count];
-        for (var index = normalized.Count - 1; index >= 0; index--)
+        if (inline && normalized.All(item => item.Selection.Anchor.Paragraph == item.Selection.Active.Paragraph))
         {
-            var before = _maps.Count;
-            var caret = (RichTextSelection)ReplaceSelection(normalized[index].Selection, text[index], typingFormat);
-            var map = new RichAddressMap(_maps.Skip(before));
-            for (var mapped = index + 1; mapped < result.Length; mapped++)
+            // Earlier edits shift all later ranges in the same paragraph equally.
+            RichNodeId paragraph = default;
+            var shift = 0;
+            for (var index = 0; index < normalized.Count; index++)
             {
-                var previous = result[mapped];
-                result[mapped] = previous with { Selection = new(map.Map(previous.Selection.Anchor)!.Value, map.Map(previous.Selection.Active)!.Value) };
+                var item = normalized[index];
+                var (anchor, active) = item.Selection;
+                if (anchor.Paragraph != paragraph) { shift = 0; paragraph = anchor.Paragraph; }
+                var range = new RichTextSelection(anchor with { Offset = anchor.Offset + shift }, active with { Offset = active.Offset + shift });
+                var caret = (RichTextSelection)replace(range, index);
+                shift = caret.Active.Offset - Math.Max(anchor.Offset, active.Offset);
+                result[index] = item with { Selection = caret, PreferredVisualX = null };
             }
-            result[index] = normalized[index] with { Selection = caret, PreferredVisualX = null };
+        }
+        else
+        {
+            // A structural edit can move a later caret into a different paragraph.
+            for (var index = normalized.Count - 1; index >= 0; index--)
+            {
+                var before = _maps.Count;
+                var selected = replace(normalized[index].Selection, index);
+                if (selected is RichBoundarySelection boundary)
+                {
+                    var point = new RichTextPoint(_body, InsertParagraph(boundary), 0);
+                    selected = new RichTextSelection(point, point);
+                }
+                var map = new RichAddressMap(_maps.Skip(before));
+                for (var mapped = index + 1; mapped < result.Length; mapped++)
+                {
+                    var previous = result[mapped];
+                    var point = map.Map(previous.Selection.Active)!.Value;
+                    result[mapped] = previous with { Selection = new(point, point) };
+                }
+                result[index] = normalized[index] with { Selection = (RichTextSelection)selected, PreferredVisualX = null };
+            }
         }
         return new(Candidate(validate: false), result, normalized.PrimaryIndex);
     }
