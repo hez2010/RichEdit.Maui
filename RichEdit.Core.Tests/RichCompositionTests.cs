@@ -139,4 +139,15 @@ public class RichCompositionTests
         composition.Commit();
         Assert.Equal(2, document.CurrentSnapshot.Revisions.Count);
     }
+
+    [Fact]
+    public void RejectedPeerFormattingDoesNotAffectLaterTyping()
+    {
+        var document = new RichDocument();
+        using var first = document.CreateSession();
+        using var peer = document.CreateSession();
+        using (first.BeginComposition())
+            Assert.Equal(TextEditRejection.CompositionActive, peer.ToggleBold().Rejection);
+        Assert.False(peer.ResolveTypingCharacterFormat().Bold);
+    }
 }

@@ -8,7 +8,7 @@ public sealed partial class RichEditorSession
         VerifyIdle();
         ArgumentNullException.ThrowIfNull(format);
         RichStyleSheet.Validate(format);
-        if (IsReadOnly || Composition is not null) return Edit(_ => { });
+        if (IsReadOnly || Document.ComposingSession is not null) return Edit(_ => { });
         var ranges = Document.CurrentSnapshot.GetSelectedText(Selection);
         if (ranges.Length == 0 || ranges.All(range => range.Length == 0 && !range.IncludesParagraphEnd))
         {
