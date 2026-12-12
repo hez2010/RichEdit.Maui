@@ -20,23 +20,13 @@ public sealed partial class CodeEditor : ContentView
         {
             var editor = (CodeEditor)view;
             editor.VerifyAccess();
-            var previous = editor._document;
             var requested = (CodeDocument)value;
-            editor._document = requested;
-            try
+            if (!ReferenceEquals(editor._document, requested))
             {
-                editor.TextView.BindSourceDocument(requested.Source);
-                if (ReferenceEquals(editor.TextView.SourceSession?.Document, requested.Source))
-                    return requested;
-
-                editor._document = previous;
-                return previous;
+                editor.TextView.VerifySourceAttachment(requested.Source);
+                if (editor.Composition.IsActive) editor.TextView.DiscardComposition();
             }
-            catch
-            {
-                editor._document = previous;
-                throw;
-            }
+            return requested;
         },
         propertyChanged: static (view, old, value) => ((CodeEditor)view).SetDocument(old as CodeDocument, (CodeDocument)value));
 
@@ -425,10 +415,13 @@ public sealed partial class CodeEditor : ContentView
             document.Source.Changed += OnContentChanged;
         }
         _document = document;
-        TextView.BindSourceDocument(document.Source);
-        NativeAdapter?.UpdateConfiguration();
-        SynchronizeSelectionProperties();
-        UpdateLines();
+        try { TextView.BindSourceDocument(document.Source); }
+        finally
+        {
+            NativeAdapter?.UpdateConfiguration();
+            SynchronizeSelectionProperties();
+            UpdateLines();
+        }
         if (!ReferenceEquals(previous, document))
             DocumentChanged?.Invoke(this, new(previous, document));
     }

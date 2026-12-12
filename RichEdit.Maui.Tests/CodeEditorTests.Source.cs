@@ -149,4 +149,21 @@ public partial class CodeEditorTests
         editor.Undo();
         Assert.Equal("a\r\nb", editor.Document.Text);
     });
+
+    [Fact]
+    public Task ThrowingSelectionObserverCannotSplitTheDocumentBinding() => WindowsTestHost.RunAsync(() =>
+    {
+        var first = new CodeDocument("12345");
+        var second = new CodeDocument("x");
+        var editor = new CodeEditor { Document = first, SelectedRange = new(5, 0) };
+        static void Fail(object? sender, RichTextSelectionChangedEventArgs args) => throw new InvalidOperationException();
+        editor.SelectionChanged += Fail;
+        Assert.Throws<InvalidOperationException>(() => editor.Document = second);
+        editor.SelectionChanged -= Fail;
+        Assert.Same(second, editor.Document);
+        Assert.Same(second, editor.GetValue(CodeEditor.DocumentProperty));
+        editor.ReplaceSelections("?");
+        Assert.Equal("x?", second.Text);
+        Assert.Equal("12345", first.Text);
+    });
 }

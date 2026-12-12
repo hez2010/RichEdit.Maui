@@ -89,12 +89,17 @@ public partial class NativeEditorView
         return new(RichTextDocumentSnapshot.CreateSourceProjection(raw), new(after.ToSource(selection.Anchor), after.ToSource(selection.Active)), after);
     }
 
+    internal void VerifySourceAttachment(TextDocument source)
+    {
+        Document.VerifyAttachmentChange();
+        source.VerifyIdle();
+    }
+
     internal void BindSourceDocument(TextDocument source)
     {
         VerifyAccess();
         if (ReferenceEquals(SourceSession?.Document, source)) return;
-        Document.VerifyAttachmentChange();
-        source.VerifyIdle();
+        VerifySourceAttachment(source);
         var next = source.CreateSession();
         var projection = RichTextDocument.ProjectSource(source);
         var previous = SourceSession;
