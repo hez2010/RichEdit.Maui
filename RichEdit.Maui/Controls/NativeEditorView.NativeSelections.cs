@@ -166,10 +166,12 @@ public partial class NativeEditorView
     {
         if (position == 0)
             return 0;
+        if (text[position - 1] is '\r' or '\n')
+            return position > 1 && text[position - 1] == '\n' && text[position - 2] == '\r' ? position - 2 : position - 1;
         // A Unicode Prepend character can join a following ASCII letter.
         // The ASCII shortcut is safe only when its preceding context is ASCII.
         if (text[position - 1] <= '\x7f' && (position == 1 || text[position - 2] <= '\x7f'))
-            return text[position - 1] == '\n' && position > 1 && text[position - 2] == '\r' ? position - 2 : position - 1;
+            return position - 1;
         var line = text.GetLine(text.GetPosition(position).Line);
         var part = text.GetText(new(line.Span.Start, position - line.Span.Start));
         var start = 0;

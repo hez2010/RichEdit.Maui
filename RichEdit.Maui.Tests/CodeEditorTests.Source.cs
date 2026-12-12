@@ -231,4 +231,13 @@ public partial class CodeEditorTests
         value.SetValue("a\rb\r\nc");
         Assert.Equal("a\rb\r\nc", fixture.Editor.Document.Text);
     });
+
+    [Fact]
+    public Task BackspaceAtPeersHandlesLineBreaksFollowingUnicode() => WindowsTestHost.RunAsync(() =>
+    {
+        using var fixture = new CodeEditorFixture("é\nab");
+        fixture.Editor.Selections = new((TextSelection[])[new(2, 2), new(4, 4)], 1);
+        fixture.Handler.PlatformView.Document.Selection.Delete(TextRangeUnit.Character, -1);
+        Assert.Equal("éa", fixture.Editor.Document.Text);
+    });
 }
