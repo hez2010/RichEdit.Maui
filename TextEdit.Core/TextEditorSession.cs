@@ -27,7 +27,13 @@ public sealed class TextEditorSession : IDisposable
     public bool IsReadOnly
     {
         get => _readOnly;
-        set { VerifyIdle(); VerifyNoComposition(); _readOnly = value; }
+        set
+        {
+            VerifyIdle();
+            VerifyNoComposition();
+            if (_readOnly != value) Document.BreakTypingGroup();
+            _readOnly = value;
+        }
     }
     /// <summary>Gets or sets this view's independent selection set.</summary>
     public TextSelectionSet Selections

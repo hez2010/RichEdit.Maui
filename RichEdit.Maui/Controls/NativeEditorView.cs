@@ -121,7 +121,12 @@ public partial class NativeEditorView : View
             if (editor.StructuredSession is { } session && session.IsReadOnly != (bool)value) session.IsReadOnly = (bool)value;
             return value;
         },
-        propertyChanged: static (bindable, _, _) => ((NativeEditorView)bindable).Commands.Refresh());
+        propertyChanged: static (bindable, _, _) =>
+        {
+            var editor = (NativeEditorView)bindable;
+            editor.Document.BreakTypingUndoGroup();
+            editor.Commands.Refresh();
+        });
 
     /// <summary>Identifies the <see cref="IsSpellCheckEnabled"/> bindable property.</summary>
     public static readonly BindableProperty IsSpellCheckEnabledProperty = BindableProperty.Create(

@@ -743,6 +743,7 @@ public sealed partial class RichTextDocument : INotifyPropertyChanged
     internal void BreakTypingUndoGroup()
     {
         VerifyAccess();
+        SourceDocument?.BreakTypingGroup();
         ResetNativeEditCoalescing();
     }
 

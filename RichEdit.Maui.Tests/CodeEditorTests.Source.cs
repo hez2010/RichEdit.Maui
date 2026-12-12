@@ -251,4 +251,22 @@ public partial class CodeEditorTests
         Assert.Equal("cd", editor.Document.Text);
         Assert.Equal(2, editor.Selections.Count);
     });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task InputModeTransitionsSeparateTypingHistory(bool compose) => WindowsTestHost.RunAsync(() =>
+    {
+        var editor = new CodeEditor();
+        var view = editor.TextView;
+        void Type(string text) => view.UpdateDocumentFromPlatform(
+            RichTextDocumentSnapshot.CreateSourceProjection(TextSnapshot.FromText(text)), text.Length, 0, view.EditSourceToken);
+        if (compose) view.SetCompositionState(new(true, null));
+        Type("a");
+        if (compose) view.SetCompositionState(default);
+        else { editor.IsReadOnly = true; editor.IsReadOnly = false; }
+        Type("ab");
+        editor.Undo();
+        Assert.Equal("a", editor.Document.Text);
+    });
 }

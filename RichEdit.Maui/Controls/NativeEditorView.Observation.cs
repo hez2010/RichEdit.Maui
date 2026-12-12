@@ -44,8 +44,8 @@ public partial class NativeEditorView
         _composition = state;
         if (!state.IsActive && previous.IsActive)
         {
-            CommitComposition();
-            Document.BreakTypingUndoGroup();
+            try { CommitComposition(); }
+            finally { Document.BreakTypingUndoGroup(); }
         }
         Commands.Refresh();
         CompositionChanged?.Invoke(this, new(previous, state));
