@@ -63,4 +63,26 @@ public class RichHistoryTests
         Assert.Throws<AggregateException>(() => document.BeginUndoGroup());
         Assert.False(document.IsUndoGroupOpen);
     }
+
+    [Fact]
+    public void UndoInvalidatesInsertedParagraphsAndKeepsPeerCaretsAtThePasteSite()
+    {
+        var document = RichDocument.FromPlainText("first\nsecond");
+        RichNodeId added = default;
+        document.Edit(edit => added = edit.InsertParagraph(edit.Body, 2, "new"));
+        RichAddressMap? map = null;
+        document.Changed += (_, change) => map = change.Map;
+        document.Undo();
+        Assert.Null(map!.Map(new(document.CurrentSnapshot.Body, added, 1)));
+
+        using var view = document.CreateSession();
+        using var peer = document.CreateSession();
+        var at = new RichTextPoint(document.CurrentSnapshot.Body, new(4), 2);
+        view.Selection = new RichTextSelection(at, at);
+        view.ReplaceSelection(RichDocumentFragment.FromPlainText("paste"));
+        var inside = at with { Offset = 3 };
+        peer.Selection = new RichTextSelection(inside, inside);
+        view.Undo();
+        Assert.Equal(new RichTextSelection(at, at), peer.Selection);
+    }
 }

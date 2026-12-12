@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 namespace RichEdit.Core;
 
 public sealed partial class RichDocumentEdit
@@ -18,6 +20,8 @@ public sealed partial class RichDocumentEdit
         _nodes[rightId] = Get<RichParagraph>(rightId) with { Style = left.Style };
         var index = Blocks(Get<RichNode>(parent)).IndexOf(left.Id) + 1;
         var imported = InsertFragment(parent, index, fragment);
+        var importedSnapshot = Candidate(validate: false);
+        _maps.Add(new RichAddressMap.InsertFragment(imported.SelectMany(importedSnapshot.EnumerateParagraphs).ToImmutableHashSet(), caret));
         var first = imported[0];
         var last = imported[^1];
         if (Get<RichNode>(first) is RichParagraph firstParagraph)

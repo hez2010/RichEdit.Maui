@@ -19,14 +19,19 @@ public sealed class RichAddressMap
         return _steps.OfType<Text>().Where(edit => !structural.Contains(edit.Paragraph));
     }
 
+    private readonly RichDocumentSnapshot? _destination;
+    private RichAddressMap(IEnumerable<Step> steps, RichDocumentSnapshot destination) : this(steps) => _destination = destination;
+
     internal RichAddressMap Invert() => new(_steps.Reverse().Select(step => step switch
     {
         Text text => (Step)new Text(text.Paragraph, text.Start, text.Inserted, text.Removed),
         Split split => new Join(split.After, split.Before, split.Offset),
         Join join => new Split(join.Target, join.Removed, join.Offset),
+        InsertFragment fragment => new Collapse(fragment.Paragraphs, fragment.At),
         TableAxis axis => new TableAxis(axis.Table, axis.Rows, axis.Index, axis.Inserted, axis.Removed),
         _ => new Remove([]),
     }));
+    internal RichAddressMap Invert(RichDocumentSnapshot destination) => new(Invert()._steps, destination);
     internal RichAddressMap Then(RichAddressMap next) => new(_steps.AddRange(next._steps));
 
     /// <summary>Maps a point, returning null when its paragraph was removed without a replacement address.</summary>
@@ -38,7 +43,7 @@ public sealed class RichAddressMap
             if (result is not { } current) break;
             result = step.Map(current);
         }
-        return result;
+        return result is { } mapped && _destination is not null && !_destination.Nodes.ContainsKey(mapped.Paragraph) ? null : result;
     }
 
     internal RichCellSelection MapCells(RichCellSelection selection)
@@ -90,6 +95,14 @@ public sealed class RichAddressMap
     {
         internal override RichTextPoint? Map(RichTextPoint point) => point.Paragraph == Removed
             ? point with { Paragraph = Target, Offset = checked(point.Offset + Offset) } : point;
+    }
+    internal sealed record InsertFragment(ImmutableHashSet<RichNodeId> Paragraphs, RichTextPoint At) : Step
+    {
+        internal override RichTextPoint? Map(RichTextPoint point) => point;
+    }
+    private sealed record Collapse(ImmutableHashSet<RichNodeId> Paragraphs, RichTextPoint At) : Step
+    {
+        internal override RichTextPoint? Map(RichTextPoint point) => Paragraphs.Contains(point.Paragraph) ? At : point;
     }
     internal sealed record Remove(ImmutableHashSet<RichNodeId> Nodes) : Step
     {

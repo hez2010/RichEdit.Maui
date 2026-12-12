@@ -189,7 +189,7 @@ public sealed partial class RichDocument
         var after = (redo ? entry.After : entry.Before).WithRevision(new(_identity, checked(Revision.Version + 1)));
         _state = redo ? entry.AfterState : entry.BeforeState;
         Volatile.Write(ref _snapshot, after);
-        Publish(new(before, after, redo ? entry.Map : entry.Map.Invert(), entry.Options with { Origin = redo ? TextChangeOrigin.Redo : TextChangeOrigin.Undo }),
+        Publish(new(before, after, redo ? entry.Map : entry.Map.Invert(after), entry.Options with { Origin = redo ? TextChangeOrigin.Redo : TextChangeOrigin.Undo }),
             invokingSession, redo ? entry.AfterSelection : entry.BeforeSelection);
     }
     /// <summary>Clears document history without changing content or saved-state identity.</summary>
