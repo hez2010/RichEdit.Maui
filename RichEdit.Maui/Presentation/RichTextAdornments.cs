@@ -70,12 +70,15 @@ public sealed partial class RichTextAdornment : IDisposable
         _options = options;
     }
 
-    internal RichTextAdornment(RichTextAdornments owner, TextTrackedPosition anchor, string key, Size estimate,
-        Func<View> create, Action<View>? recycle, string? description, RichTextAdornmentOptions options)
+    internal RichTextAdornment(RichTextAdornments owner, TextTrackedPosition anchor, RichTextWidget widget,
+        Func<RichTextWidget, View> create, Action<RichTextWidget, View>? recycle, RichTextAdornmentOptions options)
     {
         _owner = owner; _anchor = anchor; _lastPosition = anchor.Position!.Value; _options = options;
-        Key = key; EstimatedSize = estimate; MeasuredSize = estimate;
-        CreateView = create; RecycleView = recycle; AccessibleDescription = description;
+        Key = widget.Id;
+        EstimatedSize = MeasuredSize = widget.EstimatedSize;
+        AccessibleDescription = widget.AccessibleDescription;
+        CreateView = () => create(widget with { Position = Position });
+        RecycleView = view => recycle?.Invoke(widget with { Position = Position }, view);
     }
 
     /// <summary>Gets the stable key supplied by a widget source, or null for an explicitly attached view.</summary>
@@ -174,11 +177,11 @@ public sealed partial class RichTextAdornments : IReadOnlyList<RichTextAdornment
         return source;
     }
 
-    internal RichTextAdornment AddWidget(RichTextWidget widget, Func<View> create, Action<View>? recycle)
+    internal RichTextAdornment AddWidget(RichTextWidget widget, Func<RichTextWidget, View> create, Action<RichTextWidget, View>? recycle)
     {
         var options = widget.Options ?? new();
         var item = new RichTextAdornment(this, _editor.Document.Tracking.TrackPosition(widget.Position, options.Affinity),
-            widget.Id, widget.EstimatedSize, create, recycle, widget.AccessibleDescription, options);
+            widget, create, recycle, options);
         _items.Add(item);
         Update();
         return item;

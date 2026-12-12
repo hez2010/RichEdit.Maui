@@ -411,4 +411,19 @@ public class AdornmentTests
         Assert.False(source.TryPublish(source.BeginUpdate(), Widgets()));
         Assert.Empty(editor.Adornments);
     });
+
+    [Fact]
+    public Task LazyFactoriesAndRecyclingReceiveTrackedPositions() => WindowsTestHost.RunAsync(() =>
+    {
+        var editor = new CodeEditor { Document = new("abc") };
+        var positions = new List<int>();
+        using var source = editor.Adornments.CreateSource(item => { positions.Add(item.Position); return new Label(); },
+            (item, _) => positions.Add(item.Position));
+        source.TryPublish(source.BeginUpdate(), new RichTextWidget[] { new("one", 1, new(8, 8)) });
+        editor.Document.Edit(edit => edit.InsertText(0, "!"));
+        _ = editor.Adornments[0].View;
+        editor.Document.Edit(edit => edit.InsertText(0, "!"));
+        source.Dispose();
+        Assert.Equal(new[] { 2, 3 }, positions);
+    });
 }

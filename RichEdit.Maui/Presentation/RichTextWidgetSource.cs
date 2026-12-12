@@ -75,7 +75,7 @@ public sealed partial class RichTextWidgetSource : IDisposable
         }
         foreach (var widget in next.Values)
         {
-            var handle = _owner.AddWidget(widget, () => _create(widget), view => _recycle?.Invoke(widget, view));
+            var handle = _owner.AddWidget(widget, _create, _recycle);
             _items.Add(widget.Id, (widget, handle));
         }
         return true;
