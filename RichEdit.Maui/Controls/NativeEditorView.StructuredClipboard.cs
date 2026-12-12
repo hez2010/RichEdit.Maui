@@ -4,7 +4,6 @@ namespace RichEdit.Maui;
 
 public partial class NativeEditorView
 {
-    private sealed class PasteLengthExceededException : Exception;
     internal event EventHandler<RichPastingEventArgs>? StructuredPasting;
 
     internal bool HasClipboardSelection => StructuredSession is null ? Selections.Any(item => !item.IsEmpty) : CanCopyStructured;
@@ -75,10 +74,9 @@ public partial class NativeEditorView
             else result = args.UsePlainText
                 ? edit.ReplaceSelection(session.Selection, args.Fragment.Content.ProjectText().Text.ToString(), session.TypingCharacterFormat)
                 : edit.ReplaceSelection(session.Selection, args.Fragment);
-            if (MaxLength >= 0 && edit.Snapshot.ProjectText().Text.Length > MaxLength)
-                throw new PasteLengthExceededException();
+            if (!AcceptsStructuredInputLength(edit.Snapshot)) throw new StructuredInputLimitException();
             edit.SetSelection(result);
         }, new("Paste", Origin: TextChangeOrigin.User), revision, generation); }
-        catch (PasteLengthExceededException) { }
+        catch (StructuredInputLimitException) { }
     }
 }
