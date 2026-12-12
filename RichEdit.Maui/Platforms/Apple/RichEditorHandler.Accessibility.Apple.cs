@@ -15,6 +15,21 @@ namespace RichEdit.Maui
             foreach (var item in map.Reservations.Reverse())
                 value.DeleteRange(new(item.DisplayStart, item.Text.Length));
 
+            if (VirtualView.SourceSession is not null)
+            {
+                var source = VirtualView.InputSnapshot.TextBuffer;
+                var displayOffset = 0;
+                var edits = new List<(int Offset, string Ending)>();
+                foreach (var line in source.GetLines())
+                {
+                    displayOffset += line.Span.Length;
+                    if (line.LineBreakLength > 0 && source[line.Span.End] == '\r')
+                        edits.Add((displayOffset, line.LineBreakLength == 2 ? "\r\n" : "\r"));
+                    displayOffset++;
+                }
+                for (var index = edits.Count - 1; index >= 0; index--)
+                    value.Replace(new NSRange(edits[index].Offset, 1), edits[index].Ending);
+            }
             return value;
         }
     }
