@@ -117,4 +117,20 @@ public sealed class TextHistoryTests
         document.Redo();
         Assert.Equal("ab", document.Text);
     }
+
+    [Fact]
+    public void OpenGroupDisablesHistoryAndNotifiesObservers()
+    {
+        var document = new TextDocument();
+        document.Edit(edit => edit.Insert(0, "a"));
+        document.Edit(edit => edit.Insert(1, "b"));
+        document.Undo();
+        var states = new List<(bool Open, bool Undo, bool Redo)>();
+        document.StateChanged += (_, _) => states.Add((document.IsUndoGroupOpen, document.CanUndo, document.CanRedo));
+        using (document.BeginUndoGroup()) Assert.False(document.CanRedo);
+        Assert.Equal([(true, false, false), (false, true, true)], states);
+        document.StateChanged += (_, _) => throw new InvalidOperationException();
+        Assert.Throws<AggregateException>(() => document.BeginUndoGroup());
+        Assert.False(document.IsUndoGroupOpen);
+    }
 }

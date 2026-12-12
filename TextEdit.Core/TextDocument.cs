@@ -125,9 +125,9 @@ public sealed class TextDocument
     /// <summary>Gets whether the current content state differs from the acknowledged save.</summary>
     public bool IsModified => _state != _savedState;
     /// <summary>Gets whether document undo is available.</summary>
-    public bool CanUndo => _undo.Count != 0;
+    public bool CanUndo => _undo.Count != 0 && !IsUndoGroupOpen;
     /// <summary>Gets whether document redo is available.</summary>
-    public bool CanRedo => _redo.Count != 0;
+    public bool CanRedo => _redo.Count != 0 && !IsUndoGroupOpen;
     /// <summary>Gets the next undo description.</summary>
     public string? UndoDescription => _undo.Last?.Value.Description;
     /// <summary>Gets the next redo description.</summary>
@@ -296,6 +296,16 @@ public sealed class TextDocument
             _groupDescription = description;
         var scope = new UndoScope(this);
         _groups.Push(scope);
+        try { NotifyState(); }
+        catch (Exception error)
+        {
+            _groups.Pop();
+            scope.Closed = true;
+            if (!IsUndoGroupOpen) _groupDescription = null;
+            try { NotifyState(); }
+            catch (Exception rollback) { throw new AggregateException(error, rollback); }
+            throw;
+        }
         return scope;
     }
 
