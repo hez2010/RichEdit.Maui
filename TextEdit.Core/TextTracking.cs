@@ -109,6 +109,7 @@ public sealed class TextTracking
     {
         LastChangeVisitCount = 0;
         Sweep(64);
+        if (_root is null) return;
         var length = map.OldLength;
         foreach (var change in map.Changes)
         {

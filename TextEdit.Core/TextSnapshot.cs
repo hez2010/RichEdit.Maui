@@ -47,18 +47,23 @@ public sealed partial class TextSnapshot
         return _root is null ? 0 : SourceOffset(_root, offset);
     }
 
-    internal TextSnapshot NormalizeToLf() => new(NormalizeLf(_root, false));
+    internal TextSnapshot NormalizeToLf() => NormalizeLineEndings("\n");
+    internal TextSnapshot NormalizeLineEndings(string ending) => new(NormalizeBreaks(_root, false, ending));
 
-    private static Node? NormalizeLf(Node? node, bool skipLeadingLf)
+    private static Node? NormalizeBreaks(Node? node, bool skipLeadingLf, string ending)
     {
         if (node is null) return null;
         if (skipLeadingLf && node.StartsLf)
             (_, node) = Split(node, 1);
-        if (node is null || !node.HasCr) return node;
+        if (node is null || node.Breaks == 0 || ending == "\n" && !node.HasCr) return node;
         if (node is Leaf leaf)
-            return new Leaf(leaf.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n'));
+        {
+            var lf = leaf.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+            return FromText(ending == "\n" ? lf : lf.Replace("\n", ending, StringComparison.Ordinal))._root;
+        }
         var branch = (Branch)node;
-        return Join(NormalizeLf(branch.Left, false), NormalizeLf(branch.Right, branch.Left.EndsCr && branch.Right.StartsLf));
+        return Join(NormalizeBreaks(branch.Left, false, ending),
+            NormalizeBreaks(branch.Right, branch.Left.EndsCr && branch.Right.StartsLf, ending));
     }
 
     private static int SourceOffset(Node node, int normalized)

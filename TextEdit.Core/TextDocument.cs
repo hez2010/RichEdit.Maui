@@ -223,7 +223,8 @@ public sealed class TextDocument
         var selectionBefore = session?.Selections;
         var selectionAfter = session is null ? null : plan.Selections ?? change.Map.Map(session.Selections, after);
         StoreHistory(new HistoryEntry(before, after, beforeState, _state, plan.Changes.ToImmutableList(), options.Description, selectionBefore, selectionAfter,
-            plan.Changes.Sum(change => 8192L + 2L * (change.Removed.Length + (long)change.Inserted.Length))), session, options.Origin);
+            plan.Changes.Sum(change => change.NormalizesLineEnding ? 96L : 8192L + 2L * (change.Removed.Length + (long)change.Inserted.Length)) +
+            (plan.Changes.Any(change => change.NormalizesLineEnding) ? 2L * (before.Length + (long)after.Length) : 0)), session, options.Origin);
         _historyBytes -= _redo.Sum(entry => entry.EstimatedBytes);
         _redo.Clear();
         TrimHistory();

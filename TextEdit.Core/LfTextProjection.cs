@@ -30,6 +30,11 @@ internal sealed class LfTextProjection
     {
         if (!ReferenceEquals(Source, change.Before))
             throw new ArgumentException("The projection does not describe the change's input snapshot.", nameof(change));
+        if (change.Changes.All(edit => edit.NormalizesLineEnding))
+        {
+            displayEdits = [];
+            return new(change.After, Display);
+        }
         var source = Source;
         var display = Display;
         var edits = ImmutableArray.CreateBuilder<TextReplacement>();

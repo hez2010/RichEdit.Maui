@@ -19,7 +19,8 @@ public sealed class TextChange
     public TextSnapshot Removed { get; }
     /// <summary>Gets the immutable inserted text.</summary>
     public TextSnapshot Inserted { get; }
-    internal TextChange Invert() => new(NewSpan, Inserted, Removed);
+    internal bool NormalizesLineEnding { get; init; }
+    internal TextChange Invert() => new(NewSpan, Inserted, Removed) { NormalizesLineEnding = NormalizesLineEnding };
 }
 
 /// <summary>Builds sequential plain-text changes without mutating the live document.</summary>
@@ -53,12 +54,21 @@ public sealed class TextDocumentEdit
         VerifyOpen();
         if (lineEnding is not ("\n" or "\r\n" or "\r"))
             throw new ArgumentException("Use LF, CRLF, or CR.", nameof(lineEnding));
-        var before = _snapshot;
-        for (var index = before.LineCount - 2; index >= 0; index--)
+        var first = _changes.Count;
+        var lf = TextSnapshot.FromText("\n");
+        var cr = TextSnapshot.FromText("\r");
+        var pair = TextSnapshot.FromText("\r\n");
+        var ending = lineEnding switch { "\n" => lf, "\r" => cr, _ => pair };
+        foreach (var line in _snapshot.GetLines())
         {
-            var line = before.GetLine(index);
-            Replace(new(line.Span.End, line.LineBreakLength), lineEnding);
+            if (line.LineBreakLength == 0) break;
+            var old = line.LineBreakLength == 2 ? pair : _snapshot[line.Span.End] == '\r' ? cr : lf;
+            if (old != ending)
+                _changes.Add(new(new(line.Span.End, old.Length), old, ending) { NormalizesLineEnding = true });
         }
+        if (_changes.Count == first) return;
+        _changes.Reverse(first, _changes.Count - first);
+        _snapshot = _snapshot.NormalizeLineEndings(lineEnding);
     }
 
     /// <summary>Applies disjoint replacements in the current candidate's original coordinates. Same-position insertions retain caller order.</summary>

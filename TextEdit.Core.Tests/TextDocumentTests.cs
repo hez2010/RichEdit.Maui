@@ -269,4 +269,17 @@ public sealed class TextDocumentTests
         Assert.Equal(before.ToString(), document.Text);
     }
 
+    [Fact]
+    public void ConvertingManyBreaksPreservesHistoryAndTrackingAcrossChunks()
+    {
+        var source = new string('x', 2047) + "\r\n" + new string('\n', 8200) + "end";
+        var document = new TextDocument(source);
+        using var marker = document.Tracking.TrackPosition(source.Length - 3);
+        document.Edit(edit => edit.NormalizeLineEndings("\r\n"));
+        Assert.Equal(source.Length + 8200, document.Length);
+        Assert.Equal(document.Length - 3, marker.Position);
+        document.Undo();
+        Assert.Equal(source, document.Text);
+        Assert.Equal(source.Length - 3, marker.Position);
+    }
 }
