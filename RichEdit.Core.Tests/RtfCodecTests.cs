@@ -639,4 +639,17 @@ public sealed class RtfCodecTests
         Assert.Equal("note\uFFFCend", Assert.Single(result.Snapshot.Comments.Values).Text);
         Assert.NotEmpty(result.Diagnostics);
     }
+
+    [Fact]
+    public async Task AuthoredNamesKeepSurroundingWhitespace()
+    {
+        var source = RichDocumentSnapshot.Build(edit =>
+        {
+            edit.SetStyles(new([new(new(1), " Title ", RichStyleKind.Paragraph)]));
+            edit.SetDefaultCharacterFormat(new() { FontFamily = " Font " });
+        });
+        var loaded = await RoundTrip(source);
+        Assert.Equal(" Title ", Assert.Single(loaded.Styles.Definitions.Values).Name);
+        Assert.Equal(" Font ", loaded.DefaultCharacter.FontFamily.Value);
+    }
 }

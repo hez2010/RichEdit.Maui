@@ -310,7 +310,8 @@ internal sealed partial class RtfDocumentReader
         {
             case "fonttbl":
                 if (_state.Font < 0) return;
-                var name = _state.Capture?.ToString().Trim();
+                var name = _state.Capture?.ToString();
+                if (!_semantic) name = name?.Trim();
                 if (string.IsNullOrWhiteSpace(name)) throw Error("Empty font family");
                 ChargeResource();
                 _fonts[_state.Font] = (name, _state.ExplicitFontCodePage ?? _state.FontCodePage);
@@ -320,7 +321,8 @@ internal sealed partial class RtfDocumentReader
                 _colors.Add(_state.ColorSpecified ? new((byte)_state.Red, (byte)_state.Green, (byte)_state.Blue) : null);
                 _state.Red = _state.Green = _state.Blue = 0; _state.ColorSpecified = false; return;
             case "stylesheet":
-                var styleName = _state.Capture?.ToString().Trim();
+                var styleName = _state.Capture?.ToString();
+                if (!_semantic) styleName = styleName?.Trim();
                 if (string.IsNullOrWhiteSpace(styleName))
                 {
                     // Both the handle and the name are optional in an RTF style.

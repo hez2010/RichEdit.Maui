@@ -57,7 +57,9 @@ internal sealed partial class RtfProjectionWriter(RichDocumentSnapshot snapshot,
             Collect(snapshot.Styles.ResolveCharacter(paragraph.Style, defaults: snapshot.DefaultCharacter, paragraphDirect: paragraph.Character));
         }
         if (semantic) CollectSemanticResources();
-        await S(@"{\rtf1\ansi\ansicpg1252\uc1\deff0{\fonttbl");
+        await S(@"{\rtf1\ansi\ansicpg1252\uc1\deff0");
+        if (semantic) await S(@"{\*\remodel1}");
+        await S(@"{\fonttbl");
         foreach (var font in _fonts)
         {
             await S("{");

@@ -47,7 +47,6 @@ internal sealed partial class RtfProjectionWriter
 
     private async Task SemanticHeader()
     {
-        await S(@"{\*\remodel1}");
         if (includeIdentities)
         {
             await S(@"{\*\reids ");
