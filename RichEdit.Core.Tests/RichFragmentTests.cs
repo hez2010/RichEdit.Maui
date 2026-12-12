@@ -199,4 +199,27 @@ public sealed class RichFragmentTests
         Assert.IsType<RichParagraph>(snapshot.Nodes[item.Blocks[0]]);
         Assert.IsType<RichTable>(snapshot.Nodes[item.Blocks[1]]);
     }
+
+    [Fact]
+    public void RepeatedPastesReuseTheSameStyleRelationships()
+    {
+        var fragment = new RichDocumentFragment(RichDocumentSnapshot.Build(edit =>
+        {
+            edit.SetStyles(new([new(new(1), "Heading", RichStyleKind.Paragraph)
+                { Character = new() { Bold = true }, NextStyle = new(1) }]));
+            edit.SetParagraphStyle(new(2), new(1));
+            edit.ReplaceText(new(edit.Body, new(2), 0), 0, "X");
+        }));
+        var document = RichDocument.FromPlainText("ab");
+        using var session = document.CreateSession();
+        var point = new RichTextPoint(document.CurrentSnapshot.Body, new(2), 1);
+        session.Selection = new RichTextSelection(point, point);
+        session.ReplaceSelection(fragment);
+        var count = document.CurrentSnapshot.Styles.Definitions.Count;
+        session.ReplaceSelection(fragment);
+        var snapshot = document.CurrentSnapshot;
+        Assert.Equal(count, snapshot.Styles.Definitions.Count);
+        Assert.Equal("aXXb", snapshot.ProjectText().Text.ToString());
+        Assert.All(snapshot.GetSelectedCharacterFormats(new RichTextSelection(point, point with { Offset = 3 })), format => Assert.True(format.Bold));
+    }
 }

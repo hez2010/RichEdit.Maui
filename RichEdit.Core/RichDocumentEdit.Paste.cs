@@ -76,16 +76,8 @@ public sealed partial class RichDocumentEdit
         var destination = Get<RichParagraph>(destinationId);
         var context = _styles.ResolveCharacter(source.Style, null, new(), _defaultCharacter, source.Character);
         if (context == _styles.ResolveCharacter(destination.Style, null, new(), _defaultCharacter, destination.Character)) return;
-        var definitions = _styles.Definitions.ToBuilder();
-        var next = 1;
-        RichStyleId AllocateStyle()
-        {
-            while (definitions.ContainsKey(new(next)) && next <= short.MaxValue) next++;
-            if (next > short.MaxValue) throw new InvalidOperationException("The fragment exceeds the RTF stylesheet capacity.");
-            return new(next++);
-        }
-        var root = AllocateStyle();
-        definitions.Add(root, new(root, "Pasted character context", RichStyleKind.Character)
+        var importer = new StyleImporter(_styles);
+        var root = importer.GetOrAdd(new(default, "Pasted character context", RichStyleKind.Character)
         { Character = Rtf.RtfStyleState.Restore(context, 0, 0, 0) });
         var styles = new Dictionary<RichStyleId, RichStyleId>();
         RichStyleId Rebase(RichStyleId? style)
@@ -101,8 +93,7 @@ public sealed partial class RichDocumentEdit
             }
             while (chain.TryPop(out var original))
             {
-                var id = AllocateStyle();
-                definitions.Add(id, original with { Id = id, BasedOn = based });
+                var id = importer.GetOrAdd(original with { BasedOn = based });
                 styles.Add(original.Id, id);
                 based = id;
             }
@@ -113,6 +104,6 @@ public sealed partial class RichDocumentEdit
             var inline = Get<RichInline>(id);
             _nodes[id] = inline with { Style = Rebase(inline.Style) };
         }
-        _styles = new(definitions.Values);
+        _styles = importer.Finish();
     }
 }
