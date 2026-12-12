@@ -124,4 +124,19 @@ public class RichCompositionTests
         Assert.False(document.IsModified);
         Assert.Equal(0, document.Revision.Version);
     }
+
+    [Fact]
+    public void CompositionCannotCombineResolutionAndTrackedInput()
+    {
+        var document = RichDocument.FromPlainText("a");
+        var pending = new RichRevisionInfo("Writer");
+        document.Edit(edit => edit.ReplaceText(new(edit.Body, new(2), 1), 0, "b"), new(Revision: pending));
+        using var session = document.CreateSession();
+        session.RevisionTracking = new("Reviewer");
+        using var composition = session.BeginComposition();
+        Assert.Throws<InvalidOperationException>(() => composition.Update(edit => edit.AcceptRevision(pending.Group)));
+        composition.Update(edit => edit.ReplaceText(new(edit.Body, new(2), 2), 0, "c"));
+        composition.Commit();
+        Assert.Equal(2, document.CurrentSnapshot.Revisions.Count);
+    }
 }

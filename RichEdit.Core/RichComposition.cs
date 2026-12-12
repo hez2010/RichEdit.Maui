@@ -38,6 +38,8 @@ public sealed class RichComposition : IDisposable
             try { update(builder); return builder.Finish(); }
             finally { builder.Close(); }
         });
+        if (!ReferenceEquals(plan.Snapshot.Revisions, _before.Revisions))
+            throw new InvalidOperationException("Resolve revisions in a separate transaction outside composition.");
         if (selection is not null && builder.SelectionAfter is not null) throw new ArgumentException("Supply one resulting composition selection.", nameof(selection));
         var requested = selection ?? builder.SelectionAfter ?? RichDocument.MapSelection(Selection, plan.Map, plan.Snapshot);
         requested = plan.Snapshot.NormalizeSelection(requested);
