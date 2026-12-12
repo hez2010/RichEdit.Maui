@@ -16,7 +16,7 @@ internal sealed class StructuredRichNativeMap
         internal int NativeEnd => NativeStart + NativeLength;
         internal int LocalEnd => LocalStart + LocalLength;
     }
-    internal sealed record Paragraph(RichNodeId Id, int Start, int End, ImmutableArray<Segment> Segments);
+    internal sealed record Paragraph(RichNodeId Id, int Start, int End, ImmutableArray<Segment> Segments, RichNodeId Cell = default);
     internal sealed record Prepared(string Rtf, ImmutableArray<Marker> Markers, RichDocumentSnapshot Snapshot, string MarkerPrefix)
     {
         internal (StructuredRichNativeMap Map, ImmutableArray<TextSpan> Removals) Resolve(string nativeText)
@@ -63,7 +63,11 @@ internal sealed class StructuredRichNativeMap
                     segments.Add(new(node.Id, local, length, start, end - start, inline is RichImage or RichField, inline.Id));
                     local += length;
                 }
-                paragraphs.Add(new(node.Id, offsets[(node.Id, false)], offsets[(node.Id, true)], segments.ToImmutable()));
+                RichNode container = node;
+                while (container is not RichTableCell && container.Parent is { } parent)
+                    container = Snapshot.Nodes[parent];
+                paragraphs.Add(new(node.Id, offsets[(node.Id, false)], offsets[(node.Id, true)], segments.ToImmutable(),
+                    container is RichTableCell ? container.Id : default));
             }
             var boundaries = offsets.Where(pair => pair.Key.Item2 && Snapshot.Get<RichNode>(pair.Key.Item1) is RichTable)
                 .ToImmutableDictionary(pair => pair.Key.Item1, pair => pair.Value);
@@ -82,7 +86,8 @@ internal sealed class StructuredRichNativeMap
         RichTextProjection? projection = null, RichTextDocumentSnapshot? display = null, RichTextDocumentSnapshot? authoredDisplay = null,
         StructuredRichNativeMap? rendered = null, StructuredRichPresentation? presentation = null, ImmutableArray<RichTextDisplayReservation> reservations = default)
     { Snapshot = snapshot; NativeText = nativeText; _ordered = paragraphs; _paragraphs = paragraphs.ToImmutableDictionary(item => item.Id); _text = projection ?? snapshot.ProjectText(); _boundaries = boundaries; Display = display; AuthoredDisplay = authoredDisplay;
-        _rendered = rendered; _presentation = presentation; Reservations = reservations.IsDefault ? [] : reservations; }
+        _rendered = rendered; _presentation = presentation; Reservations = reservations.IsDefault ? [] : reservations;
+        HasTableCells = paragraphs.Any(static paragraph => paragraph.Cell.IsValid); }
     internal RichTextDocumentSnapshot? Display { get; }
     internal RichTextDocumentSnapshot? AuthoredDisplay { get; }
     internal (TextSpan Before, TextSpan After)? FindBlockReplacement(StructuredRichNativeMap next, IReadOnlySet<RichNodeId>? invalidatedBlocks = null)
@@ -201,7 +206,7 @@ internal sealed class StructuredRichNativeMap
             local += length;
         }
         if (position != prior.End + delta) return null;
-        var paragraphs = _ordered.Select(item => item.Id == id ? new Paragraph(id, prior.Start, position, segments.ToImmutable()) :
+        var paragraphs = _ordered.Select(item => item.Id == id ? prior with { End = position, Segments = segments.ToImmutable() } :
             item.Start < prior.Start ? item : item with
             {
                 Start = item.Start + delta, End = item.End + delta,
@@ -253,6 +258,8 @@ internal sealed class StructuredRichNativeMap
     internal RichDocumentSnapshot Snapshot { get; }
     internal string NativeText { get; }
     internal ImmutableArray<Paragraph> Paragraphs => _ordered;
+    internal bool HasTableCells { get; }
+    internal RichNodeId CellAt(int nativeOffset) => (_rendered ?? this).ParagraphAt(nativeOffset)?.Cell ?? default;
     internal RichTextProjection TextProjection => _text;
     internal int? BoundaryPosition(RichBoundarySelection boundary) => boundary.Edge == RichBlockEdge.After && _boundaries.TryGetValue(boundary.Block, out var offset) ? offset : null;
 
@@ -409,6 +416,18 @@ internal sealed class StructuredRichNativeMap
         return paragraph.End;
     }
 
+    private Paragraph? ParagraphAt(int nativeOffset)
+    {
+        var low = 0; var high = _ordered.Length;
+        while (low < high)
+        {
+            var middle = low + (high - low) / 2;
+            if (_ordered[middle].Start <= nativeOffset) low = middle + 1;
+            else high = middle;
+        }
+        return low > 0 && nativeOffset <= _ordered[low - 1].End ? _ordered[low - 1] : null;
+    }
+
     internal RichTextPoint? ToRich(int nativeOffset, CaretAffinity affinity = CaretAffinity.Downstream)
     {
         if (_rendered is not null)
@@ -420,12 +439,7 @@ internal sealed class StructuredRichNativeMap
             return _presentation.Backward.Map(point);
         }
         if (nativeOffset < 0 || nativeOffset > NativeText.Length) throw new ArgumentOutOfRangeException(nameof(nativeOffset));
-        var low = 0; var high = _ordered.Length;
-        while (low < high)
-        { var middle = low + (high - low) / 2; if (_ordered[middle].Start <= nativeOffset) low = middle + 1; else high = middle; }
-        if (low == 0) return null;
-        var paragraph = _ordered[low - 1];
-        if (nativeOffset > paragraph.End) return null;
+        if (ParagraphAt(nativeOffset) is not { } paragraph) return null;
         foreach (var segment in paragraph.Segments)
         {
             if (nativeOffset < segment.NativeStart) return new(Snapshot.Body, paragraph.Id, segment.LocalStart, affinity);

@@ -223,7 +223,7 @@ internal sealed class RichDocumentHost : Android.Widget.ScrollView
                     nodes.Add(cell.Id);
                     if (!_cells.TryGetValue(cell.Id, out var frame))
                     {
-                        _cells.Add(cell.Id, frame = new Android.Widget.FrameLayout(Context!));
+                        _cells.Add(cell.Id, frame = new RichCellFrame(Context!, _coordinator));
                         var background = new RichCellDrawable(Resources?.DisplayMetrics?.Density ?? 1);
                         frame.Background = background; _cellBackgrounds.Add(cell.Id, background);
                     }
@@ -421,6 +421,25 @@ internal sealed class RichTableScrollView(Context context, NativeEditorView coor
 }
 
 internal sealed record RichNativeTableCell(RichNodeId Table, RichNodeId Cell, int Row, int RowSpan, int Column, int ColumnSpan);
+
+internal sealed class RichCellFrame(Context context, NativeEditorView coordinator) : FrameLayout(context)
+{
+    public override PointerIcon? OnResolvePointerIcon(MotionEvent? e, int pointerIndex)
+    {
+        if (e is not null && !coordinator.IsReadOnly && !coordinator.Composition.IsActive &&
+            e.GetToolType(pointerIndex) == MotionEventToolType.Mouse)
+        {
+            var tolerance = RichEditorHandler.TableBorderTolerance * Resources!.DisplayMetrics!.Density;
+            var x = e.GetX(pointerIndex);
+            var y = e.GetY(pointerIndex);
+            if (Math.Min(x, Width - x) <= tolerance)
+                return PointerIcon.GetSystemIcon(Context!, PointerIconType.HorizontalDoubleArrow);
+            if (Math.Min(y, Height - y) <= tolerance)
+                return PointerIcon.GetSystemIcon(Context!, PointerIconType.VerticalDoubleArrow);
+        }
+        return base.OnResolvePointerIcon(e, pointerIndex);
+    }
+}
 
 internal sealed class RichNativeTableGrid(Context context) : NativeGrid(context)
 {

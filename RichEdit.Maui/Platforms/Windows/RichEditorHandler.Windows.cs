@@ -170,6 +170,7 @@ public partial class RichEditorHandler
 
     private void OnCompositionStarted(RichEditBox sender, TextCompositionStartedEventArgs args)
     {
+        ClearTableCursor();
         _isComposing = true;
         UpdateCompositionState();
     }
@@ -299,6 +300,7 @@ public partial class RichEditorHandler
 
     private partial void UpdateInputConfiguration(NativeEditorView editor)
     {
+        if (editor.IsReadOnly) ClearTableCursor();
         var wasReadOnly = PlatformView.IsReadOnly;
         PlatformView.IsReadOnly = editor.IsReadOnly;
         if (wasReadOnly && !editor.IsReadOnly) ApplyTypingFormatCore(_nativeTypingFormat, _nativeTypingParagraphFormat);

@@ -1,7 +1,33 @@
+using RichEdit.Core;
+
 namespace RichEdit.Maui;
+
+internal enum TableBorderHit { None, Column, Row }
 
 public partial class RichEditorHandler
 {
+    internal const double TableBorderTolerance = 3;
+
+#if WINDOWS || IOS || MACCATALYST
+    internal TableBorderHit HitTestTableBorder(Point point)
+    {
+        if (!_adornmentsConnected || _structuredNativeMap is not { HasTableCells: true } map ||
+            VirtualView.IsReadOnly || VirtualView.Composition.IsActive) return TableBorderHit.None;
+
+        // Native layout owns the cell edges. Sampling across them also excludes
+        // wrapped lines, paragraph breaks and the interiors of merged cells.
+        var local = TableContentPoint(point);
+        if (TableCellAt(map, local.X - TableBorderTolerance, local.Y) != TableCellAt(map, local.X + TableBorderTolerance, local.Y))
+            return TableBorderHit.Column;
+        if (TableCellAt(map, local.X, local.Y - TableBorderTolerance) != TableCellAt(map, local.X, local.Y + TableBorderTolerance))
+            return TableBorderHit.Row;
+        return TableBorderHit.None;
+    }
+
+    private partial Point TableContentPoint(Point point);
+    private partial RichNodeId TableCellAt(StructuredRichNativeMap map, double x, double y);
+#endif
+
     private int _compositionOperationDepth;
     private bool _reconcilingInputOperation;
 

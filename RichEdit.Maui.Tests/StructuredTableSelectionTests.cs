@@ -1,5 +1,9 @@
 using Microsoft.Maui;
+using Microsoft.UI.Content;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Input;
 using Microsoft.UI.Text;
+using Microsoft.UI.Xaml.Hosting;
 using RichEdit.Core;
 
 namespace RichEdit.Maui.Tests;
@@ -8,6 +12,82 @@ namespace RichEdit.Maui.Tests;
 public sealed class StructuredTableSelectionTests
 {
     private static Microsoft.UI.Xaml.Window? _window;
+
+    [Fact]
+    public Task TableBorderHoverFollowsNativeCellsAndIgnoresMergedInteriors() => WindowsTestHost.RunAsync(async () =>
+    {
+        RichNodeId table = default;
+        var document = new RichDocument(RichDocumentSnapshot.Build(edit =>
+        {
+            edit.ReplaceText(new(edit.Body, new(2), 0), 0, "before");
+            table = edit.InsertTable(edit.Body, 1, 2, new RichLength[] { new(1440), new(2160) });
+            edit.MergeCells(new(table, 1, 0, 1, 2));
+            edit.InsertParagraph(edit.Body, 2, "after");
+        }));
+        var view = new NativeEditorView();
+        view.BindStructuredDocument(document);
+        var handler = new RichEditorHandler();
+        handler.SetMauiContext(new MauiContext(WindowsTestHost.MauiApp.Services));
+        view.Handler = handler;
+        var window = _window ??= new Microsoft.UI.Xaml.Window();
+        window.Content = handler.ContainerView ?? handler.PlatformView;
+        window.AppWindow.Show(activateWindow: false);
+        try
+        {
+            await Task.Delay(100);
+            var before = document.CurrentSnapshot;
+            var selection = view.StructuredSession!.Selection;
+            var first = CellCaret(0, 0);
+            var second = CellCaret(0, 1);
+            var merged = CellCaret(1, 0);
+            var interior = first.Left + 30;
+            var island = ContentIsland.GetByVisual(ElementCompositionPreview.GetElementVisual(handler.PlatformView));
+            var source = InputPointerSource.GetForIsland(island);
+            var original = source.Cursor;
+            await Hover(second.Left, first.Center.Y, InputSystemCursorShape.SizeWestEast);
+            await Hover(first.Left, first.Center.Y, InputSystemCursorShape.SizeWestEast);
+            await Hover(interior, merged.Top, InputSystemCursorShape.SizeNorthSouth);
+            await Hover(second.Left, merged.Center.Y);
+            await Hover(interior, first.Center.Y);
+            await Hover(second.Left, first.Top - 10);
+            Assert.Equal(selection, view.StructuredSession.Selection);
+            Assert.Same(before, document.CurrentSnapshot);
+            Assert.False(document.CanUndo);
+
+            document.Edit(edit => edit.SetColumnWidths(table, new RichLength[] { new(2160), new(1440) }));
+            handler.PlatformView.UpdateLayout();
+            await Hover(second.Left, first.Center.Y);
+            var resized = CellCaret(0, 1);
+            await Hover(resized.Left, resized.Center.Y, InputSystemCursorShape.SizeWestEast);
+            view.IsReadOnly = true;
+            await Hover(resized.Left, resized.Center.Y);
+
+            async Task Hover(double x, double y, InputSystemCursorShape? expected = null)
+            {
+                handler.QueueTableCursor(new(x, y));
+                var dispatched = new TaskCompletionSource();
+                Assert.True(handler.PlatformView.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, dispatched.SetResult));
+                await dispatched.Task;
+                if (expected is { } shape) Assert.Equal(shape, Assert.IsType<InputSystemCursor>(source.Cursor).CursorShape);
+                else Assert.Same(original, source.Cursor);
+            }
+        }
+        finally
+        {
+            window.Content = null;
+            view.Handler = null;
+            ((IElementHandler)handler).DisconnectHandler();
+            window.AppWindow.Hide();
+        }
+
+        Microsoft.Maui.Graphics.Rect CellCaret(int row, int column)
+        {
+            var snapshot = document.CurrentSnapshot;
+            var cell = snapshot.Get<RichTableCell>(snapshot.GetTableGrid(table)[row, column]);
+            var position = view.Document.StructuredProjection!.GetOffset(new(snapshot.Body, cell.Blocks[0], 0));
+            return handler.GetTextCaretBounds(position, RichTextCaretAffinity.Downstream)!.Value;
+        }
+    });
 
     [Theory]
     [InlineData(false, false, false, false)]

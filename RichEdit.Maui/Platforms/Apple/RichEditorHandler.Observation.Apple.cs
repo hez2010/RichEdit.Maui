@@ -1,5 +1,7 @@
 #if IOS || MACCATALYST
+using CoreGraphics;
 using Foundation;
+using RichEdit.Core;
 using UIKit;
 
 namespace RichEdit.Maui
@@ -13,6 +15,8 @@ namespace RichEdit.Maui
         }
 
         private UIHoverGestureRecognizer? _pointerHover;
+        private UIPointerInteraction? _tablePointer;
+        private TablePointerDelegate? _tablePointerDelegate;
 
         private partial void ConnectInputObservation()
         {
@@ -39,6 +43,9 @@ namespace RichEdit.Maui
             })
             { CancelsTouchesInView = false, DelaysTouchesBegan = false, DelaysTouchesEnded = false };
             PlatformView.AddGestureRecognizer(_pointerHover);
+            _tablePointerDelegate = new(this);
+            _tablePointer = new(_tablePointerDelegate);
+            PlatformView.AddInteraction(_tablePointer);
         }
 
         private partial void DisconnectInputObservation()
@@ -50,12 +57,69 @@ namespace RichEdit.Maui
             _adornmentView.CompositionStarting = null;
             _adornmentView.CompositionCompleted = null;
             _adornmentView.PointerObserved = null;
+            if (_tablePointer is not null)
+            {
+                _adornmentView.RemoveInteraction(_tablePointer);
+                _tablePointer.Dispose();
+                _tablePointer = null;
+                _tablePointerDelegate!.Dispose();
+                _tablePointerDelegate = null;
+            }
             if (_pointerHover is null)
                 return;
 
             _adornmentView.RemoveGestureRecognizer(_pointerHover);
             _pointerHover.Dispose();
             _pointerHover = null;
+        }
+
+        private partial Point TableContentPoint(Point point)
+        {
+            var inset = PlatformView.TextContainerInset;
+            return new(point.X - inset.Left, point.Y - inset.Top);
+        }
+
+        private partial RichNodeId TableCellAt(StructuredRichNativeMap map, double x, double y)
+        {
+            var layout = PlatformView.LayoutManager;
+            var point = new CGPoint(x, y);
+            var glyph = layout.GetGlyphIndex(point, PlatformView.TextContainer);
+            if (glyph >= layout.NumberOfGlyphs || !layout.GetLineFragmentRect(glyph).Contains(point)) return default;
+            return map.CellAt(checked((int)layout.GetCharacterIndex(glyph)));
+        }
+
+        private sealed class TablePointerDelegate(RichEditorHandler handler) : UIPointerInteractionDelegate
+        {
+            public override UIPointerRegion? GetRegionForRequest(UIPointerInteraction interaction, UIPointerRegionRequest request,
+                UIPointerRegion defaultRegion)
+            {
+                var point = request.Location;
+                var hit = handler.HitTestTableBorder(new(point.X, point.Y));
+                if (hit == TableBorderHit.None) return null;
+                using var identifier = NSNumber.FromInt32((int)hit);
+                return UIPointerRegion.Create(new CGRect(point.X - 1, point.Y - 1, 2, 2), identifier);
+            }
+
+            public override UIPointerStyle? GetStyleForRegion(UIPointerInteraction interaction, UIPointerRegion region)
+            {
+                if (region.Identifier is not NSNumber identifier) return null;
+                var column = identifier.Int32Value == (int)TableBorderHit.Column;
+                CGPoint Vertex(int x, int y) => column ? new(x, y) : new(y, x);
+                using var path = new UIBezierPath();
+                path.MoveTo(Vertex(-11, 0));
+                path.AddLineTo(Vertex(-5, -6));
+                path.AddLineTo(Vertex(-5, -1));
+                path.AddLineTo(Vertex(5, -1));
+                path.AddLineTo(Vertex(5, -6));
+                path.AddLineTo(Vertex(11, 0));
+                path.AddLineTo(Vertex(5, 6));
+                path.AddLineTo(Vertex(5, 1));
+                path.AddLineTo(Vertex(-5, 1));
+                path.AddLineTo(Vertex(-5, 6));
+                path.ClosePath();
+                using var shape = UIPointerShape.Create(path);
+                return UIPointerStyle.Create(shape, UIAxis.Neither);
+            }
         }
 
         private partial RichTextCompositionState GetCompositionStateCore()
