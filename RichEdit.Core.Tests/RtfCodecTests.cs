@@ -652,4 +652,21 @@ public sealed class RtfCodecTests
         Assert.Equal(" Title ", Assert.Single(loaded.Styles.Definitions.Values).Name);
         Assert.Equal(" Font ", loaded.DefaultCharacter.FontFamily.Value);
     }
+
+    [Fact]
+    public async Task LongUnicodeRunsKeepInlineBoundariesAndAnnotations()
+    {
+        var text = new string('漢', 4099);
+        var source = RichDocumentSnapshot.Build(edit =>
+        {
+            var start = new RichTextPoint(edit.Body, new(2), 0);
+            edit.ReplaceText(start, 0, text);
+            edit.SetCharacterFormat(start, 2001, new() { Bold = true });
+            edit.InsertField(start with { Offset = 3000 }, "REF ref", "value");
+            edit.AddBookmark("ref", new(start, start with { Offset = 2999 }));
+        });
+        var result = await RoundTrip(source);
+        Assert.Equal(Shape(source), Shape(result));
+        Assert.Equal(2999, Assert.Single(result.Bookmarks.Values).Range!.Active.Offset);
+    }
 }

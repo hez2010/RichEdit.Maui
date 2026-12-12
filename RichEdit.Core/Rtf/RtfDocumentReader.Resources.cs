@@ -70,6 +70,7 @@ internal sealed partial class RtfDocumentReader
         width = Scale(width, picture.ScaleX);
         height = Scale(height, picture.ScaleY);
         var paragraph = EnsureParagraph();
+        FlushText();
         paragraph.Inlines.Add(new RichImage(Allocate(), paragraph.Id, asset, new(width), new(height))
         { Format = child.Character, Style = child.CharacterStyle, Link = child.Link, AlternativeText = picture.Alt });
         paragraph.Length++;
@@ -165,6 +166,7 @@ internal sealed partial class RtfDocumentReader
         if (result.AsSpan().ContainsAny('\r', '\n', '\u2028'))
         { Report("field-result", "A multi-line field result was imported as a single-line fallback."); result = result.Replace('\r', ' ').Replace('\n', ' ').Replace('\u2028', ' '); }
         var paragraph = EnsureParagraph();
+        FlushText();
         paragraph.Inlines.Add(new RichField(Allocate(), paragraph.Id, instruction, result) { Format = child.Character, Style = child.CharacterStyle, Link = child.Link });
         paragraph.Length++;
     }

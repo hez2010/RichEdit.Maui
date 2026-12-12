@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using TextEdit.Core;
 
@@ -44,6 +45,8 @@ internal sealed partial class RtfDocumentReader
     private readonly List<RichComment> _comments = [];
     private long _nextId = 1;
     private bool _newTextRun;
+    private StringBuilder? _pendingText;
+    private Paragraph? _pendingParagraph;
     private int _fallback;
     private bool _rtf;
     private bool _semantic;
@@ -143,6 +146,7 @@ internal sealed partial class RtfDocumentReader
             if (_closed && _retained) break;
         }
         FlushBytes();
+        FlushText();
         if (!_rtf || !_closed) throw Error("Input is not a complete RTF document");
         if (_structuralGap) throw Error("A structural RTF gap has no paragraph mark");
         CloseTables(0);
@@ -217,11 +221,12 @@ internal sealed partial class RtfDocumentReader
         if (_decoder is null || _decoderCodePage != codePage) { _decoder = encoding.GetDecoder(); _decoderCodePage = codePage; }
         var characters = new char[encoding.GetMaxCharCount(_bytes.Count + 4)];
         string text;
-        try { text = new(characters, 0, _decoder.GetChars(_bytes.ToArray(), characters, final)); }
+        var bytes = CollectionsMarshal.AsSpan(_bytes);
+        try { text = new(characters, 0, _decoder.GetChars(bytes, characters, final)); }
         catch (DecoderFallbackException)
         {
             Report("encoding", "Invalid encoded bytes were replaced during import.");
-            text = Encoding.GetEncoding(encoding.CodePage).GetString(_bytes.ToArray());
+            text = Encoding.GetEncoding(encoding.CodePage).GetString(bytes);
             _decoder = null;
         }
         _bytes.Clear();
@@ -249,8 +254,7 @@ internal sealed partial class RtfDocumentReader
         _state.AtStart = false;
         if (_state.Capture is { } capture) { capture.Append(text); return; }
         if (_state.Destination is not ("body" or "nesttableprops" or "fldrslt")) return;
-        var pieces = text.Split(['\r', '\n', '\u2028']);
-        if (pieces.Length > 1)
+        if (text.AsSpan().ContainsAny('\r', '\n', '\u2028'))
         {
             // Escaped control characters still obey the authored rich schema.
             var start = 0;
@@ -273,10 +277,41 @@ internal sealed partial class RtfDocumentReader
         var format = _state.Character;
         var style = _state.CharacterStyle;
         if (!_newTextRun && paragraph.Inlines.LastOrDefault() is RichText run && run.Format == format && run.Style == style && run.Link == _state.Link)
-            paragraph.Inlines[^1] = run with { Content = run.Content.Concat(TextSnapshot.FromText(text)) };
-        else { var id = Allocate(); paragraph.Inlines.Add(new RichText(id, paragraph.Id, TextSnapshot.FromText(text)) { Format = format, Style = style, Link = _state.Link }); }
+        {
+            if (text.Length >= 256)
+            {
+                FlushText();
+                AppendRun(paragraph, text);
+            }
+            else
+            {
+                _pendingParagraph = paragraph;
+                (_pendingText ??= new()).Append(text);
+                if (_pendingText.Length >= 2048) FlushText();
+            }
+        }
+        else
+        {
+            FlushText();
+            paragraph.Inlines.Add(new RichText(Allocate(), paragraph.Id, TextSnapshot.FromText(text))
+                { Format = format, Style = style, Link = _state.Link });
+        }
         _newTextRun = false;
         paragraph.Length = checked(paragraph.Length + text.Length);
+    }
+
+    private void FlushText()
+    {
+        if (_pendingParagraph is not { } paragraph) return;
+        AppendRun(paragraph, _pendingText!.ToString());
+        _pendingText.Clear();
+        _pendingParagraph = null;
+    }
+
+    private static void AppendRun(Paragraph paragraph, string text)
+    {
+        var run = (RichText)paragraph.Inlines[^1];
+        paragraph.Inlines[^1] = run with { Content = run.Content.Concat(TextSnapshot.FromText(text)) };
     }
 
     private Paragraph EnsureParagraph()
@@ -309,6 +344,7 @@ internal sealed partial class RtfDocumentReader
     private void SoftBreak()
     {
         var paragraph = EnsureParagraph();
+        FlushText();
         paragraph.Inlines.Add(new RichSoftBreak(Allocate(), paragraph.Id) { Style = _state.CharacterStyle, Format = _state.Character, Link = _state.Link });
         paragraph.Length++;
     }
