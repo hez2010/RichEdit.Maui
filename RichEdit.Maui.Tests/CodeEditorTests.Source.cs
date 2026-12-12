@@ -285,4 +285,19 @@ public partial class CodeEditorTests
         Assert.Contains(nameof(CodeDocument.IsModified), properties);
         Assert.Contains(nameof(CodeDocument.Text), properties);
     }
+
+    [Fact]
+    public Task RebindingObservesEachCurrentSourceChangeOnce() => WindowsTestHost.RunAsync(() =>
+    {
+        var first = new CodeDocument();
+        var editor = new CodeEditor { Document = first };
+        var changes = new List<string>();
+        editor.ContentChanged += (_, change) => changes.Add(change.After.ToString());
+        editor.Document = new();
+        first.Edit(edit => edit.InsertText(0, "old"));
+        editor.ReplaceSelections("new");
+        editor.Document = first;
+        first.Edit(edit => edit.InsertText(3, "!"));
+        Assert.Equal(new[] { "new", "old!" }, changes);
+    });
 }

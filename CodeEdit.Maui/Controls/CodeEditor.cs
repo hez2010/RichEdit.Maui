@@ -189,7 +189,7 @@ public sealed partial class CodeEditor : ContentView
         grid.Add(TextView, 1);
         Content = grid;
         InitializeObservation();
-        _document.Source.Changed += OnContentChanged;
+        TextView.SourceSession!.Changed += OnContentChanged;
         TextView.ContentChanged += (_, _) => { NativeAdapter?.UpdateConfiguration(); UpdateLines(); };
         TextView.KeyDown += (_, args) => { CancelScrollRequest(); CancelRectangle(); KeyDown?.Invoke(this, args); };
         InitializeKeyBindings();
@@ -409,15 +409,16 @@ public sealed partial class CodeEditor : ContentView
         CancelScrollRequest();
         CancelRectangle();
         _lastViewport = null;
-        if (!ReferenceEquals(previous, document))
-        {
-            if (previous is not null) previous.Source.Changed -= OnContentChanged;
-            document.Source.Changed += OnContentChanged;
-        }
+        var previousSession = TextView.SourceSession!;
         _document = document;
         try { TextView.BindSourceDocument(document.Source); }
         finally
         {
+            if (!ReferenceEquals(previousSession, TextView.SourceSession))
+            {
+                previousSession.Changed -= OnContentChanged;
+                TextView.SourceSession!.Changed += OnContentChanged;
+            }
             NativeAdapter?.UpdateConfiguration();
             SynchronizeSelectionProperties();
             UpdateLines();
@@ -448,9 +449,6 @@ public sealed partial class CodeEditor : ContentView
 
     private void OnContentChanged(object? sender, TextDocumentChangedEventArgs args)
     {
-        NativeAdapter?.UpdateConfiguration();
-        UpdateLines();
-
         ContentChanged?.Invoke(this, args);
         TextChanged?.Invoke(this, args);
     }
