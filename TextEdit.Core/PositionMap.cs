@@ -78,18 +78,26 @@ public sealed class PositionMap
     }
 
     /// <summary>Maps directional selections while retaining identities and primary ownership.</summary>
-    public TextSelectionSet Map(TextSelectionSet selections)
+    public TextSelectionSet Map(TextSelectionSet selections) => Map(selections, null);
+
+    internal TextSelectionSet Map(TextSelectionSet selections, TextSnapshot? after)
     {
         ArgumentNullException.ThrowIfNull(selections);
         selections.Validate(OldLength);
-        return new(selections.Select(selection => selection with
+        return new(selections.Select(selection =>
         {
-            Anchor = Map(selection.Anchor)!.Value,
-            Active = Map(selection.Active)!.Value,
-            PreferredVisualX = null,
-            AnchorVirtualSpaces = 0,
-            ActiveVirtualSpaces = 0,
+            var anchor = Map(selection.Anchor)!.Value;
+            var active = Map(selection.Active)!.Value;
+            return selection with
+            {
+                Anchor = anchor, Active = active, PreferredVisualX = null,
+                AnchorVirtualSpaces = Spaces(anchor, selection.AnchorVirtualSpaces),
+                ActiveVirtualSpaces = Spaces(active, selection.ActiveVirtualSpaces),
+            };
         }), selections.PrimaryIndex);
+
+        int Spaces(int position, int spaces) => spaces != 0 && after is not null &&
+            after.GetLine(after.GetPosition(position).Line).Span.End == position ? spaces : 0;
     }
 
     /// <summary>Creates the inverse geometry in reverse operation order. Deleted interior positions cannot be reconstructed from coordinates alone.</summary>

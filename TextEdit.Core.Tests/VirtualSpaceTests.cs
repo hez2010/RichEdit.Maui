@@ -71,4 +71,18 @@ public sealed class VirtualSpaceTests
         document.Edit(edit => edit.Replace(new(1, 1), ""));
         Assert.Equal(0, session.Selections.Primary.ActiveVirtualSpaces);
     }
+
+    [Fact]
+    public void IndentationEditsPreserveTheInvokingViewsVirtualColumn()
+    {
+        var document = new TextDocument("   a");
+        using var session = document.CreateSession();
+        session.Selections = new([new(4, 4) { AnchorVirtualSpaces = 3, ActiveVirtualSpaces = 3 }]);
+        session.Edit(edit => edit.Delete(new(0, 3)));
+        Assert.Equal(1, session.Selections.Primary.Active);
+        Assert.Equal(3, session.Selections.Primary.ActiveVirtualSpaces);
+        session.Undo();
+        session.Redo();
+        Assert.Equal(3, session.Selections.Primary.ActiveVirtualSpaces);
+    }
 }

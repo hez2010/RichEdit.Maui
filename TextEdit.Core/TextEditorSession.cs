@@ -160,27 +160,7 @@ public sealed class TextEditorSession : IDisposable
 
     internal void Synchronize(TextDocumentChangedEventArgs change, TextSelectionSet? requested)
     {
-        if (requested is not null) _selections = requested;
-        else
-        {
-            var old = _selections;
-            var mapped = change.Map.Map(old);
-            if (old.Any(item => item.AnchorVirtualSpaces != 0 || item.ActiveVirtualSpaces != 0))
-            {
-                var previous = old.ToDictionary(item => item.Id);
-                mapped = new(mapped.Select(item =>
-                {
-                    var before = previous[item.Id];
-                    return item with
-                    {
-                        AnchorVirtualSpaces = AtEnd(item.Anchor) ? before.AnchorVirtualSpaces : 0,
-                        ActiveVirtualSpaces = AtEnd(item.Active) ? before.ActiveVirtualSpaces : 0,
-                    };
-                }), mapped.PrimaryIndex);
-            }
-            _selections = mapped;
-            bool AtEnd(int position) => change.After.GetLine(change.After.GetPosition(position).Line).Span.End == position;
-        }
+        _selections = requested ?? change.Map.Map(_selections, change.After);
         SelectionGeneration = Document.NextSelectionGeneration();
     }
     internal void Publish(TextDocumentChangedEventArgs change)

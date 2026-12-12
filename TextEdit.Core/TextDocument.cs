@@ -221,7 +221,7 @@ public sealed class TextDocument
         var beforeState = _state;
         _state = checked(++_nextState);
         var selectionBefore = session?.Selections;
-        var selectionAfter = session is null ? null : plan.Selections ?? change.Map.Map(session.Selections);
+        var selectionAfter = session is null ? null : plan.Selections ?? change.Map.Map(session.Selections, after);
         StoreHistory(new HistoryEntry(before, after, beforeState, _state, plan.Changes.ToImmutableList(), options.Description, selectionBefore, selectionAfter,
             plan.Changes.Sum(change => 8192L + 2L * (change.Removed.Length + (long)change.Inserted.Length))), session, options.Origin);
         _historyBytes -= _redo.Sum(entry => entry.EstimatedBytes);
