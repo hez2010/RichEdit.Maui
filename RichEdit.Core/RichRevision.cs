@@ -91,8 +91,18 @@ internal sealed class RichRevisionDelta
     internal bool Overlaps(RichRevisionDelta other) =>
         Nodes.Keys.Any(other.Nodes.ContainsKey) || Styles.Keys.Any(other.Styles.ContainsKey) ||
         Assets.Keys.Any(other.Assets.ContainsKey) || Bookmarks.Keys.Any(other.Bookmarks.ContainsKey) ||
+        !Bookmarks.IsEmpty && !other.Bookmarks.IsEmpty && BookmarkNames().Intersect(other.BookmarkNames(), StringComparer.OrdinalIgnoreCase).Any() ||
         Comments.Keys.Any(other.Comments.ContainsKey) || DefaultCharacter is not null && other.DefaultCharacter is not null ||
         DefaultParagraph is not null && other.DefaultParagraph is not null || References(other) || other.References(this);
+
+    private IEnumerable<string> BookmarkNames()
+    {
+        foreach (var change in Bookmarks.Values)
+        {
+            if (change.Before is { } before) yield return before.Name;
+            if (change.After is { } after) yield return after.Name;
+        }
+    }
 
     private bool References(RichRevisionDelta other)
     {

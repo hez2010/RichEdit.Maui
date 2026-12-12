@@ -157,4 +157,21 @@ public class RtfRevisionTests
         Assert.Empty(loaded.CurrentSnapshot.Revisions);
         Assert.NotNull(Assert.Single((await Load(await Save(loaded.CurrentSnapshot))).Comments.Values).Range);
     }
+
+    [Fact]
+    public async Task RejectingBookmarkRemovalAlsoRejectsNameReuse()
+    {
+        var document = RichDocument.FromPlainText("abc");
+        var point = new RichTextPoint(document.CurrentSnapshot.Body, new(2), 0);
+        RichAnnotationId id = default;
+        document.Edit(edit => id = edit.AddBookmark("Target", new(point, point)));
+        var removal = new RichRevisionInfo("Writer");
+        document.Edit(edit => edit.RemoveAnnotation(id), new(Revision: removal));
+        void Reuse(RichDocumentEdit edit) => edit.AddBookmark("TARGET", new(point, point));
+        Assert.Throws<InvalidOperationException>(() => document.Edit(Reuse));
+        document.Edit(Reuse, new(Revision: new("Reviewer")));
+        var loaded = new RichDocument(await Load(await Save(document.CurrentSnapshot)));
+        loaded.Edit(edit => edit.RejectRevision(removal.Group));
+        Assert.Equal("Target", Assert.Single(loaded.CurrentSnapshot.Bookmarks.Values).Name);
+    }
 }
