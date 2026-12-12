@@ -76,4 +76,16 @@ public sealed class TextInputRulesTests
         Assert.Throws<ArgumentException>(() => composition.Update(_ => { }, invalid));
         Assert.Equal(0, composition.Generation);
     }
+
+    [Fact]
+    public void IdenticalRuleReplacementPreservesInteriorCaret()
+    {
+        var rules = new TextInputRules();
+        using var rule = rules.Register(context => context.Replace(new(0, 3), "abc"));
+        var input = TextSnapshot.FromText("abcd");
+        var caret = TextSelectionSet.Caret(1);
+        var result = rules.Plan(input, input, caret, caret, []);
+        Assert.Empty(result.Replacements);
+        Assert.Equal(1, result.Selections.Primary.Active);
+    }
 }

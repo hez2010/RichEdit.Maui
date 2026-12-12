@@ -137,16 +137,20 @@ public sealed class TextInputRules
                     throw new InvalidOperationException("Input-rule replacements overlap or share an insertion position.");
 
             var result = input;
+            var applied = ImmutableArray.CreateBuilder<TextReplacement>();
             var resulting = selections.ToArray();
             foreach (var edit in ordered.Reverse())
             {
-                result = result.Replace(edit.Range, edit.Text);
+                var next = result.Replace(edit.Range, edit.Text);
+                if (ReferenceEquals(next, result)) continue;
+                result = next;
+                applied.Add(edit);
                 for (var i = 0; i < resulting.Length; i++)
                     resulting[i] = resulting[i] with { Anchor = Map(resulting[i].Anchor, edit), Active = Map(resulting[i].Active, edit) };
             }
             var selection = explicitSelections ?? new TextSelectionSet(resulting, selections.PrimaryIndex);
             selection.Validate(result);
-            return new(result, selection, [.. ordered.Reverse()]);
+            return new(result, selection, applied.ToImmutable());
         }
         finally { _planning = false; }
     }
