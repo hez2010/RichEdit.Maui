@@ -212,7 +212,7 @@ internal sealed partial class RtfDocumentReader
                 if (_state.Destination != "rerevisions") throw Error("A revision requires its envelope");
                 ChargeResource(); SetDestination(word); _state.Capture = null; _state.RevisionRecord = new(); return true;
             case "revid": case "regroup": case "reauthor": case "redeps": case "renchanged": case "reschanged":
-            case "reachanged": case "rebchanged": case "recchanged": case "rebeforeblocks": case "reafterblocks":
+            case "reachanged": case "rebchanged": case "recchanged": case "rebeforeblocks": case "reafterblocks": case "retextedits":
                 if (_state.RevisionRecord is null) throw Error("Retained revision metadata is outside a revision");
                 SetDestination(word); _state.Capture = new(); return true;
             case "reids": case "reanchorid": SetDestination(word); _state.Capture = new(); return true;
@@ -370,7 +370,7 @@ internal sealed partial class RtfDocumentReader
                     Report("list-marker", "A custom list marker was replaced with the standard marker for its numbering format.");
                 break;
             case "revid": case "regroup": case "reauthor": case "redeps": case "renchanged": case "reschanged":
-            case "reachanged": case "rebchanged": case "recchanged": case "rebeforeblocks": case "reafterblocks":
+            case "reachanged": case "rebchanged": case "recchanged": case "rebeforeblocks": case "reafterblocks": case "retextedits":
                 ReadRevisionMetadata(child.Destination, child.Capture?.ToString() ?? "", child.RevisionRecord!); break;
             case "rerevision": _revisionRecords.Add(child.RevisionRecord!); break;
             case "reids": ReadNodeIdentities(child.Capture?.ToString() ?? ""); break;

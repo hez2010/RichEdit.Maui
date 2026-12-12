@@ -28,8 +28,8 @@ internal sealed partial class RtfDocumentReader
         {
             var item = value.AsSpan()[part];
             if (item.IsEmpty) continue;
-            var id = RtfIdentityMap.Number(item);
-            if (!seen.Add(id)) throw Error("Duplicate retained revision reference");
+            var id = RtfIdentityMap.Number(item, zero: name == "retextedits");
+            if (name != "retextedits" && !seen.Add(id)) throw Error("Duplicate retained revision reference");
             ChargeResource();
             values.Add(id);
         }
@@ -89,7 +89,7 @@ internal sealed partial class RtfDocumentReader
                 if (record.CharacterDefaults is not { } characterDefaults || record.ParagraphDefaults is not { } paragraphDefaults)
                     throw Error("Missing retained default-format flags");
                 var delta = importer.ReadDelta(before, after, List("renchanged"), List("reschanged"), List("reachanged"), List("rebchanged"), List("recchanged"),
-                    record.Lists.GetValueOrDefault("rebeforeblocks"), record.Lists.GetValueOrDefault("reafterblocks"), characterDefaults, paragraphDefaults);
+                    record.Lists.GetValueOrDefault("retextedits", []), record.Lists.GetValueOrDefault("rebeforeblocks"), record.Lists.GetValueOrDefault("reafterblocks"), characterDefaults, paragraphDefaults);
                 if (delta.IsEmpty || !revisions.TryAdd(id, new(id, info, delta, List("redeps").ToImmutableHashSet())))
                     throw Error("Empty or duplicate retained revision");
                 string Required(string name) => record.Values.TryGetValue(name, out var value) ? value : throw Error("Missing revision metadata");

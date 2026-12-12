@@ -24,6 +24,9 @@ internal sealed partial class RtfProjectionWriter
             await Ids("reachanged", revision.Assets.Keys.Select(id => id.Value));
             await Ids("rebchanged", revision.Bookmarks.Keys.Select(id => id.Value));
             await Ids("recchanged", revision.Comments.Keys.Select(id => id.Value));
+            if (!revision.Delta.TextEdits.IsEmpty)
+                await Ids("retextedits", revision.Delta.TextEdits.SelectMany(edit =>
+                    new long[] { edit.Paragraph.Value, edit.Start, edit.Removed, edit.Inserted }), ordered: true);
             await C("recd", revision.DefaultCharacter is null ? 0 : 1);
             await C("repd", revision.DefaultParagraph is null ? 0 : 1);
             if (entry.BeforeBlocks is { } before) await Ids("rebeforeblocks", before.Select(id => id.Value), ordered: true);

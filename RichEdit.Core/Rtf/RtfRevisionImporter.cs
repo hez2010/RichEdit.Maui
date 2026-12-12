@@ -58,12 +58,13 @@ internal sealed class RtfRevisionImporter
 
     internal RichRevisionDelta ReadDelta(Context before, Context after, ImmutableArray<long> nodes, ImmutableArray<long> styles,
         ImmutableArray<long> assets, ImmutableArray<long> bookmarks, ImmutableArray<long> comments,
-        ImmutableArray<long> beforeBlocks, ImmutableArray<long> afterBlocks, bool characterDefaults, bool paragraphDefaults)
+        ImmutableArray<long> edits, ImmutableArray<long> beforeBlocks, ImmutableArray<long> afterBlocks, bool characterDefaults, bool paragraphDefaults)
     {
         if (beforeBlocks.IsDefault != afterBlocks.IsDefault || nodes.Contains(_body) != (!beforeBlocks.IsDefault && !afterBlocks.IsDefault))
             throw new FormatException("A changed story requires both ordered block reference lists.");
         return new()
         {
+            TextEdits = ReadTextEdits(),
             Nodes = Values(nodes, Node, (context, id) => context.Nodes.TryGetValue(id, out var local)
                 ? RemapNode(context, context.Snapshot.Get<RichNode>(local), id == _body ? ReferenceEquals(context, before) ? beforeBlocks : afterBlocks : default) : null),
             Styles = Values(styles, id => new RichStyleId(checked((int)id)), (context, id) => context.Snapshot.Styles.Definitions.GetValueOrDefault(new(checked((int)id)))),
@@ -73,6 +74,29 @@ internal sealed class RtfRevisionImporter
             DefaultCharacter = characterDefaults ? new(before.Snapshot.DefaultCharacter, after.Snapshot.DefaultCharacter) : null,
             DefaultParagraph = paragraphDefaults ? new(before.Snapshot.DefaultParagraph, after.Snapshot.DefaultParagraph) : null,
         };
+
+        ImmutableArray<RichAddressMap.Text> ReadTextEdits()
+        {
+            if (edits.Length % 4 != 0) throw new FormatException("Incomplete retained text edit.");
+            var lengths = new Dictionary<long, int>();
+            var result = ImmutableArray.CreateBuilder<RichAddressMap.Text>(edits.Length / 4);
+            for (var index = 0; index < edits.Length; index += 4)
+            {
+                var id = edits[index];
+                if (!before.Nodes.TryGetValue(id, out var paragraph)) throw new FormatException("Missing retained paragraph.");
+                if (!lengths.TryGetValue(id, out var length)) length = before.Snapshot.GetParagraphLength(paragraph);
+                var start = checked((int)edits[index + 1]);
+                var removed = checked((int)edits[index + 2]);
+                var inserted = checked((int)edits[index + 3]);
+                if (removed > length - start) throw new FormatException("Retained text edit exceeds its paragraph.");
+                lengths[id] = checked(length - removed + inserted);
+                result.Add(new(Node(id), start, removed, inserted));
+            }
+            foreach (var (id, length) in lengths)
+                if (!after.Nodes.TryGetValue(id, out var paragraph) || after.Snapshot.GetParagraphLength(paragraph) != length)
+                    throw new FormatException("Retained text edits disagree with the resulting paragraph.");
+            return result.MoveToImmutable();
+        }
 
         ImmutableDictionary<TKey, RichRevisionValue<TValue>> Values<TKey, TValue>(ImmutableArray<long> keys, Func<long, TKey> map,
             Func<Context, long, TValue?> value) where TKey : notnull where TValue : class

@@ -151,7 +151,7 @@ public sealed partial class RichDocument
             if (requestedSelection is { } selection) session!.Selection = selection;
             return new(TextEditRejection.None);
         }
-        candidate = TrackRevision(before, candidate, options.Revision ?? session?.RevisionTracking);
+        candidate = TrackRevision(before, candidate, map, options.Revision ?? session?.RevisionTracking);
         var after = candidate.WithRevision(new(_identity, checked(Revision.Version + 1)));
         var beforeState = _state;
         var afterSelection = session is null ? null : requestedSelection ?? MapSelection(session.Selection, map, after);

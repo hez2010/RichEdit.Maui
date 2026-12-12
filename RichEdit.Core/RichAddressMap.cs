@@ -8,6 +8,17 @@ public sealed class RichAddressMap
 {
     private readonly ImmutableList<Step> _steps;
     internal RichAddressMap(IEnumerable<Step> steps) => _steps = steps.ToImmutableList();
+    internal IEnumerable<Text> ParagraphEdits()
+    {
+        var structural = new HashSet<RichNodeId>();
+        foreach (var step in _steps)
+        {
+            if (step is Split split) { structural.Add(split.Before); structural.Add(split.After); }
+            if (step is Join join) { structural.Add(join.Target); structural.Add(join.Removed); }
+        }
+        return _steps.OfType<Text>().Where(edit => !structural.Contains(edit.Paragraph));
+    }
+
     internal RichAddressMap Invert() => new(_steps.Reverse().Select(step => step switch
     {
         Text text => (Step)new Text(text.Paragraph, text.Start, text.Inserted, text.Removed),

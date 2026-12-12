@@ -53,9 +53,15 @@ public sealed partial class RichDocumentEdit
             .OfType<RichNodeId>().Distinct().Where(id => before.Nodes.GetValueOrDefault(id) is RichParagraph).ToArray();
         Restore(_nodes, delta.Nodes);
         var restored = Candidate(validate: false);
+        var mapped = new HashSet<RichNodeId>();
+        foreach (var edit in delta.TextEdits.Reverse())
+        {
+            mapped.Add(edit.Paragraph);
+            Record(new RichAddressMap.Text(edit.Paragraph, edit.Start, edit.Inserted, edit.Removed));
+        }
         foreach (var paragraph in affected)
         {
-            if (restored.Nodes.GetValueOrDefault(paragraph) is not RichParagraph) continue;
+            if (mapped.Contains(paragraph) || restored.Nodes.GetValueOrDefault(paragraph) is not RichParagraph) continue;
             var oldText = before.ProjectText(paragraph).Text;
             var newText = restored.ProjectText(paragraph).Text;
             if (oldText.FindDifference(newText, out _) is { } difference)

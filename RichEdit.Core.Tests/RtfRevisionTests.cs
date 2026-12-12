@@ -174,4 +174,24 @@ public class RtfRevisionTests
         loaded.Edit(edit => edit.RejectRevision(removal.Group));
         Assert.Equal("Target", Assert.Single(loaded.CurrentSnapshot.Bookmarks.Values).Name);
     }
+
+    [Fact]
+    public async Task RejectingDisjointEditsRetainsTheUnchangedMiddle()
+    {
+        var document = RichDocument.FromPlainText("abcdef");
+        var start = new RichTextPoint(document.CurrentSnapshot.Body, new(2), 0);
+        document.Edit(edit => edit.AddComment(new(start with { Offset = 2 }, start with { Offset = 4 }), "middle"));
+        var revision = new RichRevisionInfo("Writer");
+        document.Edit(edit =>
+        {
+            edit.ReplaceText(start with { Offset = 5 }, 1, "Z");
+            edit.ReplaceText(start, 1, "AA");
+        }, new(Revision: revision));
+        var loaded = new RichDocument(await Load(await Save(document.CurrentSnapshot)));
+        var review = loaded.CurrentSnapshot.CreateReviewProjection(RichReviewMode.Original, TestContext.Current.CancellationToken);
+        var paragraph = loaded.CurrentSnapshot.Get<RichStory>(loaded.CurrentSnapshot.Body).Blocks.Single();
+        Assert.Equal(3, review.ToReview(new(loaded.CurrentSnapshot.Body, paragraph, 4))?.Offset);
+        loaded.Edit(edit => edit.RejectRevision(revision.Group));
+        Assert.Equal(2, Assert.Single(loaded.CurrentSnapshot.Comments.Values).Range!.Anchor.Offset);
+    }
 }

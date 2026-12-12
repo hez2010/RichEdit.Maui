@@ -68,25 +68,34 @@ internal sealed class RichRevisionDelta
     internal ImmutableDictionary<RichAnnotationId, RichRevisionValue<RichComment>> Comments { get; init; } = ImmutableDictionary<RichAnnotationId, RichRevisionValue<RichComment>>.Empty;
     internal RichRevisionValue<RichCharacterStyle>? DefaultCharacter { get; init; }
     internal RichRevisionValue<RichParagraphStyle>? DefaultParagraph { get; init; }
+    internal ImmutableArray<RichAddressMap.Text> TextEdits { get; init; } = [];
     internal bool IsEmpty => Nodes.IsEmpty && Styles.IsEmpty && Assets.IsEmpty && Bookmarks.IsEmpty && Comments.IsEmpty && DefaultCharacter is null && DefaultParagraph is null;
 
-    internal long EstimatedBytes => 1024L + Styles.Count * 1024L + Bookmarks.Count * 256L +
+    internal long EstimatedBytes => 1024L + 48L * TextEdits.Length + Styles.Count * 1024L + Bookmarks.Count * 256L +
         Nodes.Values.SelectMany(value => new[] { value.Before, value.After }).OfType<RichNode>()
             .Sum(node => 256L + (node is RichText text ? text.Content.Length * 2L : 0)) +
         Assets.Values.SelectMany(value => new[] { value.Before, value.After }).OfType<RichImageAsset>().Sum(asset => (long)asset.Data.Length) +
         Comments.Values.SelectMany(value => new[] { value.Before, value.After }).OfType<RichComment>()
             .Sum(comment => 256L + 2L * (comment.Author.Length + (long)comment.Text.Length));
 
-    internal static RichRevisionDelta Between(RichDocumentSnapshot before, RichDocumentSnapshot after) => new()
+    internal static RichRevisionDelta Between(RichDocumentSnapshot before, RichDocumentSnapshot after, RichAddressMap map)
     {
-        Nodes = Difference(before.Nodes, after.Nodes, RichDocumentSnapshot.SameNode),
-        Styles = Difference(before.Styles.Definitions, after.Styles.Definitions),
-        Assets = Difference(before.Assets, after.Assets),
-        Bookmarks = Difference(before.Bookmarks, after.Bookmarks),
-        Comments = Difference(before.Comments, after.Comments),
-        DefaultCharacter = before.DefaultCharacter == after.DefaultCharacter ? null : new(before.DefaultCharacter, after.DefaultCharacter),
-        DefaultParagraph = before.DefaultParagraph == after.DefaultParagraph ? null : new(before.DefaultParagraph, after.DefaultParagraph),
-    };
+        var nodes = Difference(before.Nodes, after.Nodes, RichDocumentSnapshot.SameNode);
+        var changed = nodes.Values.SelectMany(change => new[] { change.Before, change.After })
+            .OfType<RichInline>().Select(inline => inline.Parent!.Value).ToHashSet();
+        return new()
+        {
+            Nodes = nodes,
+            TextEdits = [.. map.ParagraphEdits().Where(edit => changed.Contains(edit.Paragraph) &&
+                before.Nodes.ContainsKey(edit.Paragraph) && after.Nodes.ContainsKey(edit.Paragraph))],
+            Styles = Difference(before.Styles.Definitions, after.Styles.Definitions),
+            Assets = Difference(before.Assets, after.Assets),
+            Bookmarks = Difference(before.Bookmarks, after.Bookmarks),
+            Comments = Difference(before.Comments, after.Comments),
+            DefaultCharacter = before.DefaultCharacter == after.DefaultCharacter ? null : new(before.DefaultCharacter, after.DefaultCharacter),
+            DefaultParagraph = before.DefaultParagraph == after.DefaultParagraph ? null : new(before.DefaultParagraph, after.DefaultParagraph),
+        };
+    }
 
     internal bool Overlaps(RichRevisionDelta other) =>
         Nodes.Keys.Any(other.Nodes.ContainsKey) || Styles.Keys.Any(other.Styles.ContainsKey) ||

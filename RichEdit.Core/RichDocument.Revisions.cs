@@ -4,12 +4,12 @@ namespace RichEdit.Core;
 
 public sealed partial class RichDocument
 {
-    private RichDocumentSnapshot TrackRevision(RichDocumentSnapshot before, RichDocumentSnapshot after, RichRevisionInfo? info)
+    private RichDocumentSnapshot TrackRevision(RichDocumentSnapshot before, RichDocumentSnapshot after, RichAddressMap map, RichRevisionInfo? info)
     {
         // Resolution already updates the retained records in its transaction.
         if (!ReferenceEquals(before.Revisions, after.Revisions)) return after;
         if (info is null && before.Revisions.IsEmpty) return after;
-        var delta = RichRevisionDelta.Between(before, after);
+        var delta = RichRevisionDelta.Between(before, after, map);
         if (delta.IsEmpty) return after;
         var dependencies = before.Revisions.Values.Where(revision => delta.Overlaps(revision.Delta)).Select(revision => revision.Id).ToImmutableHashSet();
         if (info is null)
