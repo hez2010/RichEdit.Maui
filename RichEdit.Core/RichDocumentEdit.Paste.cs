@@ -33,7 +33,9 @@ public sealed partial class RichDocumentEdit
             JoinParagraphs(left.Id, first);
             if (first == last) last = left.Id;
         }
-        else if (Length(Get<RichParagraph>(left.Id)) == 0) DeleteBlock(left.Id);
+        else if (Length(Get<RichParagraph>(left.Id)) == 0 &&
+            !(Get<RichNode>(parent) is RichListItem item && item.Blocks[0] == left.Id))
+            DeleteBlock(left.Id);
 
         if (Get<RichNode>(last) is RichParagraph lastParagraph)
         {

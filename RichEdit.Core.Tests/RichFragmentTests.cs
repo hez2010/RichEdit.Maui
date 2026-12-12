@@ -181,4 +181,22 @@ public sealed class RichFragmentTests
         Assert.Equal("bc\nde", fragment.Content.ProjectText().Text.ToString());
         Assert.Equal(8, Assert.Single(fragment.Content.Nodes.Values.OfType<RichList>()).StartNumber);
     }
+
+    [Fact]
+    public void PasteAtEmptyListItemKeepsTheLeadingParagraph()
+    {
+        var document = new RichDocument();
+        document.Edit(edit => edit.WrapInList(edit.Body, 0, 1));
+        var table = RichDocumentSnapshot.Build(edit =>
+        {
+            edit.InsertTable(edit.Body, 1, 1, [new(720)]);
+            edit.DeleteBlock(new(2));
+        });
+        using var session = document.CreateSession();
+        session.ReplaceSelection(new RichDocumentFragment(table));
+        var snapshot = document.CurrentSnapshot;
+        var item = Assert.Single(snapshot.Nodes.Values.OfType<RichListItem>());
+        Assert.IsType<RichParagraph>(snapshot.Nodes[item.Blocks[0]]);
+        Assert.IsType<RichTable>(snapshot.Nodes[item.Blocks[1]]);
+    }
 }
