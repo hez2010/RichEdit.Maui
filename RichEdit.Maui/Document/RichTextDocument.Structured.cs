@@ -50,6 +50,15 @@ public sealed partial class RichTextDocument
     {
         var before = _snapshot;
         var previousProjection = StructuredProjection;
+        if (change.Before.Nodes == change.After.Nodes && change.Before.Styles == change.After.Styles &&
+            change.Before.DefaultCharacter == change.After.DefaultCharacter && change.Before.DefaultParagraph == change.After.DefaultParagraph &&
+            change.Before.Assets == change.After.Assets)
+        {
+            if (previousProjection is not null) StructuredProjection = new(change.After, previousProjection);
+            _snapshot = before.WithVersion(change.After.Revision.Version, change.After.Revision.Identity);
+            Publish([], false);
+            return;
+        }
         StructuredProjection = ProjectStructuredSnapshot(change.After);
         _snapshot = StructuredProjection is { } projection ? RichTextDocumentSnapshot.CreateStructuredProjection(projection) :
             new RichTextDocumentSnapshot("").WithVersion(change.After.Revision.Version, change.After.Revision.Identity);
@@ -59,12 +68,16 @@ public sealed partial class RichTextDocument
         var fieldChanged = (previousProjection?.Objects.Select(item => item.Object) ?? []).Concat(StructuredProjection?.Objects.Select(item => item.Object) ?? [])
             .Distinct().Any(id => (change.Before.Nodes.GetValueOrDefault(id) is RichField || change.After.Nodes.GetValueOrDefault(id) is RichField) &&
                 change.Before.Nodes.GetValueOrDefault(id) != change.After.Nodes.GetValueOrDefault(id));
-        _lastStructuredChange = new(before.Version, _snapshot.Version, (RichTextChangeOrigin)change.Options.Origin,
-            [.. changes],
-            change.Options.Tag, _structuredOrigin, before, _snapshot, undoDescription: change.Options.Description)
-        { NativeCorrections = _structuredCorrections, RequiresStructuredProjection = structural || fieldChanged || StructuredRoot is not null && changes.Length != 0 };
-        InvalidateRtfCache();
-        RaiseChanged(_lastStructuredChange, before, undoStateChanged: true);
+        Publish(changes, structural || fieldChanged || StructuredRoot is not null && changes.Length != 0);
+
+        void Publish(RichTextChange[] delta, bool project)
+        {
+            _lastStructuredChange = new(before.Version, _snapshot.Version, (RichTextChangeOrigin)change.Options.Origin,
+                [.. delta], change.Options.Tag, _structuredOrigin, before, _snapshot, undoDescription: change.Options.Description)
+            { NativeCorrections = _structuredCorrections, RequiresStructuredProjection = project };
+            InvalidateRtfCache();
+            RaiseChanged(_lastStructuredChange, before, undoStateChanged: true);
+        }
     }
 
     internal static CoreTextSelection ToStructuredSelection(RichTextProjection projection, TextSelectionState selection)
@@ -86,7 +99,7 @@ public sealed partial class RichTextDocument
         {
             void Apply(RichDocumentEdit edit)
             {
-                ApplyStructuredText(edit, changes, view?.StructuredSession?.TypingCharacterFormat, StructuredScope);
+                ApplyStructuredText(edit, changes, view?.StructuredSession?.TypingCharacterFormat, StructuredScope, StructuredProjection);
                 // Native fonts, proofing languages, and display overrides are not
                 // authored typing attributes. Explicit formatting commands have
                 // their own format-only transaction; text input uses session state.
@@ -114,14 +127,24 @@ public sealed partial class RichTextDocument
         finally { _structuredOrigin = null; _structuredCorrections = null; }
     }
 
-    internal static void ApplyStructuredText(RichDocumentEdit edit, IEnumerable<RichTextChange> changes, RichCharacterStyle? typingFormat = null, RichTextViewScope? scope = null)
+    internal static void ApplyStructuredText(RichDocumentEdit edit, IEnumerable<RichTextChange> changes,
+        RichCharacterStyle? typingFormat = null, RichTextViewScope? scope = null, RichTextProjection? projection = null)
     {
+        var unchangedPrefix = int.MaxValue;
         foreach (var change in changes.OfType<RichTextTextChange>())
         {
-            var projection = scope is null ? edit.Snapshot.ProjectText() : scope.Project(edit.Snapshot) ?? throw new InvalidOperationException("The native text scope was removed.");
+            if (projection is null || change.OldRange.End > unchangedPrefix)
+            {
+                var snapshot = edit.Snapshot;
+                projection = scope is null ? snapshot.ProjectText() : scope.Project(snapshot) ??
+                    throw new InvalidOperationException("The native text scope was removed.");
+            }
             var selection = projection.Paragraphs.IsEmpty && change.OldRange.IsEmpty ? scope!.StartSelection(projection) :
                 (RichSelection)ToStructuredSelection(projection, new(change.OldRange.Start, change.OldRange.End));
             edit.ReplaceSelection(selection, change.InsertedText, typingFormat);
+            unchangedPrefix = change.OldRange.Start;
+            if (selection is not CoreTextSelection range || range.Anchor.Paragraph != range.Active.Paragraph ||
+                change.InsertedText.AsSpan().ContainsAny('\r', '\n', '\u2028')) projection = null;
         }
     }
 

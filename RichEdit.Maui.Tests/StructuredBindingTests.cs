@@ -350,4 +350,18 @@ public sealed class StructuredBindingTests
         Assert.False(editor.NativeView.Composition.IsActive);
         Assert.Null(editor.Session.Composition);
     });
+
+    [Fact]
+    public Task AnnotationOnlyPublicationKeepsTheSurfaceOnTheCurrentRevision() => WindowsTestHost.RunAsync(() =>
+    {
+        var editor = new RichEditor { Document = RichDocument.FromPlainText("text") };
+        var view = editor.NativeView;
+        var point = new RichTextPoint(editor.Document.CurrentSnapshot.Body, new(2), 1);
+        editor.Edit(edit => edit.AddComment(new(point, point), "note"));
+        Assert.Equal(editor.Document.Revision, view.Document.Revision);
+        Assert.Single(view.Document.StructuredProjection!.Snapshot.Comments);
+        editor.Selection = new RichEdit.Core.RichTextSelection(point, point);
+        editor.ReplaceSelection("!");
+        Assert.Equal("t!ext", editor.Document.CurrentSnapshot.ProjectText().Text.ToString());
+    });
 }

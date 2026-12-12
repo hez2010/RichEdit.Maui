@@ -30,6 +30,19 @@ public sealed record RichProjectedObject(int Position, RichNodeId Object);
 public sealed class RichTextProjection
 {
     private readonly ImmutableDictionary<RichNodeId, RichProjectedParagraph> _byParagraph;
+    internal RichTextProjection(RichDocumentSnapshot snapshot, RichTextProjection content)
+    {
+        Snapshot = snapshot;
+        Root = content.Root;
+        Story = content.Story;
+        Blocks = content.Blocks;
+        Text = content.Text;
+        Paragraphs = content.Paragraphs;
+        Separators = content.Separators;
+        Objects = content.Objects;
+        _byParagraph = content._byParagraph;
+    }
+
     internal RichTextProjection(RichDocumentSnapshot snapshot, RichNodeId root, ImmutableArray<RichNodeId>? selectedBlocks = null)
     {
         Snapshot = snapshot;
