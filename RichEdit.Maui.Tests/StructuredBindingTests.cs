@@ -325,4 +325,18 @@ public sealed class StructuredBindingTests
         Assert.Equal("abc", document.CurrentSnapshot.ProjectText().Text.ToString());
         Assert.False(document.CanUndo);
     });
+
+    [Fact]
+    public Task EmptyStructuralCompositionPreservesSelectedBlocks() => WindowsTestHost.RunAsync(() =>
+    {
+        var editor = new RichEditor { Document = RichDocument.FromPlainText("abc") };
+        editor.SelectAll();
+        var view = editor.NativeView;
+        view.SetCompositionState(new(true, null));
+        Assert.True(view.PrepareStructuredComposition());
+        view.SetCompositionState(default);
+        Assert.IsType<RichBlockSelection>(editor.Selection);
+        Assert.Equal("abc", editor.Document.CurrentSnapshot.ProjectText().Text.ToString());
+        Assert.False(editor.Document.CanUndo);
+    });
 }
