@@ -308,6 +308,18 @@ public sealed partial class RichTextAdornments : IReadOnlyList<RichTextAdornment
         return true;
     }
 
+    internal void RemoveWidgets(HashSet<RichTextAdornment> removed)
+    {
+        if (removed.Count == 0) return;
+        _items.RemoveAll(removed.Contains);
+        foreach (var item in removed)
+        {
+            item.Release();
+            RemoveView(item);
+        }
+        Update();
+    }
+
     /// <summary>Removes all adornments, preserving the configured margin width.</summary>
     public void Clear()
     {

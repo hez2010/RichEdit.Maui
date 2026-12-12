@@ -65,14 +65,16 @@ public sealed partial class RichTextWidgetSource : IDisposable
         }
         if (!Current(request)) return false;
         using var publication = _owner.DeferUpdates();
+        var removed = new HashSet<RichTextAdornment>();
         foreach (var pair in _items.ToArray())
         {
             if (next.TryGetValue(pair.Key, out var widget) && pair.Value.Handle.IsValid && pair.Value.Handle.Position == widget.Position &&
                 pair.Value.Widget with { Position = widget.Position } == widget)
             { next.Remove(pair.Key); continue; }
-            pair.Value.Handle.Dispose();
+            if (pair.Value.Handle.IsValid) removed.Add(pair.Value.Handle);
             _items.Remove(pair.Key);
         }
+        _owner.RemoveWidgets(removed);
         foreach (var widget in next.Values)
         {
             var handle = _owner.AddWidget(widget, _create, _recycle);
@@ -97,7 +99,7 @@ public sealed partial class RichTextWidgetSource : IDisposable
         if (_disposed) return;
         _disposed = true;
         using var publication = _owner.DeferUpdates();
-        foreach (var item in _items.Values) item.Handle.Dispose();
+        _owner.RemoveWidgets(_items.Values.Select(item => item.Handle).Where(handle => handle.IsValid).ToHashSet());
         _items.Clear();
     }
 }

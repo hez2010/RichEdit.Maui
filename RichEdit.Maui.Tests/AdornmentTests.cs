@@ -426,4 +426,18 @@ public class AdornmentTests
         source.Dispose();
         Assert.Equal(new[] { 2, 3 }, positions);
     });
+
+    [Fact]
+    public Task BatchRemovalPreservesWidgetsOwnedByOtherSources() => WindowsTestHost.RunAsync(() =>
+    {
+        var editor = new CodeEditor();
+        using var first = editor.Adornments.CreateSource(_ => new Label());
+        using var second = editor.Adornments.CreateSource(_ => new Label());
+        var widgets = Enumerable.Range(0, 100).Select(index => new RichTextWidget($"item{index}", 0, new(4, 4))).ToArray();
+        first.TryPublish(first.BeginUpdate(), widgets);
+        second.TryPublish(second.BeginUpdate(), widgets.Take(1));
+        var retained = editor.Adornments.Last();
+        first.TryPublish(first.BeginUpdate(), []);
+        Assert.Same(retained, Assert.Single(editor.Adornments));
+    });
 }

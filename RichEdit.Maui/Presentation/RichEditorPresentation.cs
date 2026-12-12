@@ -107,14 +107,20 @@ public sealed class RichEditorPresentation
         _queued = true;
         _editor.Dispatcher.Dispatch(() => { _queued = false; Refresh(); });
     }
+    internal static IEnumerable<T> InScope<T>(ILookup<RichNodeId, T> items, RichTextProjection projection) =>
+        items.Count < projection.Paragraphs.Length
+            ? items.Where(group => projection.ContainsParagraph(group.Key)).SelectMany(group => group)
+            : projection.Paragraphs.SelectMany(paragraph => items[paragraph.Paragraph]);
+
     internal void Refresh()
     {
         Verify();
         var scoped = _editor.NativeView.StructuredSurfaces().ToArray();
         var surfaces = scoped.Length == 0 ? [_editor.NativeView] : scoped;
         foreach (var surface in surfaces) surface.Adornments.MarginWidth = _marginWidth;
-        foreach (var layer in _layers.ToArray()) layer.Render(surfaces);
-        foreach (var source in _sources.ToArray()) source.Render(surfaces);
+        var active = surfaces.ToHashSet();
+        foreach (var layer in _layers.ToArray()) layer.Render(active);
+        foreach (var source in _sources.ToArray()) source.Render(active);
     }
 }
 
@@ -168,18 +174,20 @@ public sealed partial class RichEditorDecorationLayer : IDisposable
     internal void Map(RichAddressMap map) => _items = _items.Select(item =>
         map.Map(item.Range.Anchor) is { } anchor && map.Map(item.Range.Active) is { } active
             ? item with { Range = new(anchor, active) } : null).OfType<RichEditorDecoration>().ToArray();
-    internal void Render(NativeEditorView[] surfaces)
+    internal void Render(HashSet<NativeEditorView> surfaces)
     {
         foreach (var pair in _native.ToArray())
             if (!surfaces.Contains(pair.Key)) { pair.Value.Dispose(); _native.Remove(pair.Key); }
+        var ranges = _items.SelectMany(item => _owner.Snapshot.GetSelectedText(item.Range)
+            .Where(range => range.Length != 0).Select(range => (Range: range, item.Style)))
+            .ToLookup(item => item.Range.Start.Paragraph);
         foreach (var surface in surfaces)
         {
             if (surface.Document.StructuredProjection is not { } projection) continue;
             if (!_native.TryGetValue(surface, out var layer)) _native.Add(surface, layer = surface.Decorations.CreateLayer(Priority));
-            var items = _items.SelectMany(item => _owner.Snapshot.GetSelectedText(item.Range)
-                .Where(range => range.Length != 0 && projection.ContainsParagraph(range.Start.Paragraph))
-                .Select(range => new RichTextDecoration(new(projection.GetOffset(range.Start), range.Length), item.Style)))
-                .OrderBy(item => item.Range.Start).ToArray();
+            var items = RichEditorPresentation.InScope(ranges, projection)
+                .Select(item => new RichTextDecoration(new(projection.GetOffset(item.Range.Start), item.Range.Length), item.Style))
+                .OrderBy(item => item.Range.Start);
             layer.TrySet(surface.Document.Revision, Disjoint(items));
         }
     }
@@ -254,7 +262,7 @@ public sealed partial class RichEditorWidgetSource : IDisposable
     private void Verify() { _owner.Verify(); ObjectDisposedException.ThrowIf(_disposed, this); }
     internal void Map(RichAddressMap map) => _items = _items.Select(item => map.Map(item.Anchor) is { } anchor
         ? item with { Anchor = anchor } : null).OfType<RichEditorWidget>().ToArray();
-    internal void Render(NativeEditorView[] surfaces)
+    internal void Render(HashSet<NativeEditorView> surfaces)
     {
         var ids = _items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var id in _bindings.Keys.Where(id => !ids.Contains(id)).ToArray()) _bindings.Remove(id);
@@ -266,12 +274,13 @@ public sealed partial class RichEditorWidgetSource : IDisposable
         }
         foreach (var pair in _native.ToArray())
             if (!surfaces.Contains(pair.Key)) { pair.Value.Dispose(); _native.Remove(pair.Key); }
+        var widgets = _items.ToLookup(item => item.Anchor.Paragraph);
         foreach (var surface in surfaces)
         {
             if (surface.Document.StructuredProjection is not { } projection) continue;
             if (!_native.TryGetValue(surface, out var source)) _native.Add(surface, source = surface.Adornments.CreateSource(
                 item => _create(((Binding)item.Data!).Item), (item, view) => _recycle?.Invoke(((Binding)item.Data!).Item, view)));
-            var items = _items.Where(item => projection.ContainsParagraph(item.Anchor.Paragraph)).Select(item => new RichTextWidget(
+            var items = RichEditorPresentation.InScope(widgets, projection).Select(item => new RichTextWidget(
                 item.Id, projection.GetOffset(item.Anchor), item.EstimatedSize, _bindings[item.Id], (item.Options ?? new()).Native(item.Anchor.Affinity), item.AccessibleDescription, item.ContentVersion));
             source.TryPublish(source.BeginUpdate(), items);
         }
