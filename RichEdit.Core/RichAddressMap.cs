@@ -80,7 +80,7 @@ public sealed class RichAddressMap
         {
             if (point.Paragraph != Paragraph || point.Offset < Start) return point;
             if (point.Offset > Start + Removed || Removed != 0 && point.Offset == Start + Removed)
-                return point with { Offset = point.Offset + Inserted - Removed };
+                return point with { Offset = point.Offset - Removed + Inserted };
             var end = point.Affinity == CaretAffinity.Upstream ? Start : Start + Inserted;
             return point with { Offset = end };
         }

@@ -110,7 +110,7 @@ public sealed class PositionMap
         if (position < change.OldSpan.Start)
             return position;
         if (position > change.OldSpan.End || position == change.OldSpan.End && !change.OldSpan.IsEmpty)
-            return checked(position + change.NewLength - change.OldSpan.Length);
+            return checked(position - change.OldSpan.Length + change.NewLength);
         return change.OldSpan.Start + (affinity == PositionAffinity.AfterInsertion ? change.NewLength : 0);
     }
 }

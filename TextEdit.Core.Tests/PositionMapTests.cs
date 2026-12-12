@@ -74,4 +74,11 @@ public sealed class PositionMapTests
             }
         }
     }
+
+    [Fact]
+    public void LengthPreservingReplacementMapsTheLargestBoundary()
+    {
+        var map = new PositionMap(int.MaxValue, [new(new(0, 1), 1)]);
+        Assert.Equal(int.MaxValue, map.Map(int.MaxValue));
+    }
 }
