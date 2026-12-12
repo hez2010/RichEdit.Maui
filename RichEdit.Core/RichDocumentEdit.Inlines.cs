@@ -51,9 +51,29 @@ public sealed partial class RichDocumentEdit
         var paragraph = Get<RichParagraph>(start.Paragraph);
         new TextEdit.Core.TextSpan(start.Offset, length).Validate(Length(paragraph));
         if (length == 0) return;
+        var updates = new List<RichInline>();
+        var changed = false;
+        var offset = 0;
+        foreach (var id in paragraph.Inlines)
+        {
+            var inline = Get<RichInline>(id);
+            offset += RichDocumentSnapshot.InlineLength(inline);
+            if (offset <= start.Offset) continue;
+            var updated = change(inline);
+            changed |= updated != inline;
+            updates.Add(updated);
+            if (offset >= start.Offset + length) break;
+        }
+        if (!changed) return;
+
         var (left, remainder) = Partition(paragraph, start.Offset, paragraph.Id);
         var (middle, right) = Partition(paragraph with { Inlines = remainder }, length, paragraph.Id);
-        foreach (var id in middle) _nodes[id] = change(Get<RichInline>(id));
+        var index = 0;
+        foreach (var id in middle)
+        {
+            var updated = updates[index++];
+            _nodes[id] = Get<RichInline>(id) with { Format = updated.Format, Style = updated.Style, Link = updated.Link };
+        }
         _nodes[paragraph.Id] = paragraph with { Inlines = Coalesce(left.AddRange(middle).AddRange(right)) };
     }
 }

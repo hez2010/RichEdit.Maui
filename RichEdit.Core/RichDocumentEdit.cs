@@ -153,17 +153,9 @@ public sealed partial class RichDocumentEdit
     /// <summary>Sets direct character overrides on a bounded paragraph-local range.</summary>
     public void SetCharacterFormat(RichTextPoint start, int length, RichCharacterStyle format)
     {
-        VerifyOpen();
-        ValidatePoint(start);
         ArgumentNullException.ThrowIfNull(format);
         RichStyleSheet.Validate(format);
-        var paragraph = Get<RichParagraph>(start.Paragraph);
-        new TextSpan(start.Offset, length).Validate(Length(paragraph));
-        if (length == 0) return;
-        var (left, remainder) = Partition(paragraph, start.Offset, paragraph.Id);
-        var (middle, right) = Partition(paragraph with { Inlines = remainder }, length, paragraph.Id);
-        foreach (var id in middle) _nodes[id] = Get<RichInline>(id) with { Format = format };
-        _nodes[paragraph.Id] = paragraph with { Inlines = Coalesce(left.AddRange(middle).AddRange(right)) };
+        ChangeInlines(start, length, inline => inline with { Format = format });
     }
 
     /// <summary>Splits a paragraph at an exact local text boundary, retaining the original identity on the first part.</summary>

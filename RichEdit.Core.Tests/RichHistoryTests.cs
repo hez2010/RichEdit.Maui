@@ -85,4 +85,17 @@ public class RichHistoryTests
         view.Undo();
         Assert.Equal(new RichTextSelection(at, at), peer.Selection);
     }
+
+    [Fact]
+    public void IdenticalPartialFormattingLeavesTheRedoBranchAlone()
+    {
+        var document = RichDocument.FromPlainText("abcd");
+        document.Edit(edit => edit.ReplaceText(new(edit.Body, new(2), 4), 0, "!"));
+        document.Undo();
+        var before = document.CurrentSnapshot;
+        document.Edit(edit => edit.SetCharacterFormat(new(edit.Body, new(2), 1), 2, new()));
+        Assert.Same(before, document.CurrentSnapshot);
+        Assert.False(document.IsModified);
+        Assert.True(document.CanRedo);
+    }
 }
