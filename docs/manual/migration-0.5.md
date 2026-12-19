@@ -1,9 +1,9 @@
 ---
 title: Migrate to 0.5
-description: Upgrade applications to 0.5.0-preview.3.
+description: Upgrade applications to 0.5.0-preview.4.
 ---
 
-# Migrate to 0.5.0-preview.3
+# Migrate to 0.5.0-preview.4
 
 Version 0.5 changes the document and selection APIs. Upgrade the MAUI packages together. RichEdit.Maui includes the `TextEdit.Core` and `RichEdit.Core` assemblies; they are not separate package dependencies. The libraries target .NET 10.
 
